@@ -106,7 +106,7 @@
 <body>
 <main>
   <header>
-    <h1>Strick-Pegeltest<span class="ver">v1</span></h1>
+    <h1>Strick-Pegeltest<span class="ver">v2</span></h1>
     <span id="status" class="pill">Mikro aus</span>
   </header>
 
@@ -115,15 +115,25 @@
     <button class="btn small wide primary" id="updatebtn">Neu laden</button>
   </div>
 
+  <section class="card">
+    <div class="rowlabel">Testrunde</div>
+    <div class="rate3" id="rounds">
+      <button class="btn small" data-round="1">Runde 1</button>
+      <button class="btn small" data-round="2">Runde 2</button>
+      <button class="btn small" data-round="3">Runde 3</button>
+    </div>
+    <p class="hint" id="rounddesc"></p>
+  </section>
+
   <details class="card" id="howto" open>
     <summary>So testest du</summary>
     <ol>
-      <li>In <b>Safari</b> öffnen, nicht über das Symbol auf dem Home-Bildschirm. Stummschalter aus, Lautstärke hoch.</li>
-      <li><b>Mikrofon an</b> tippen und erlauben. Die Seite sagt „Mikrofon ist an".</li>
-      <li>Danach <b>nur noch sprechen, nicht tippen</b>: ein Wort sagen, zum Beispiel „Weiter". Kurz danach kommt eine Ansage.</li>
-      <li>Nach jeder Ansage wieder ein Wort sagen, etwa 5 Mal. Der Zähler „Freihändig" zählt mit.</li>
-      <li>Unten angeben, wie laut die Ansage war. Dann „Mikrofon aus".</li>
-      <li><b>Runde 2:</b> Unter Einstellungen „Sprachverarbeitung" ausschalten und Schritte 2 bis 5 wiederholen.</li>
+      <li>In <b>Safari</b> öffnen. Stummschalter aus, Lautstärke hoch, Kopfhörer getrennt. Oben muss „v2" stehen.</li>
+      <li>Oben <b>Runde 1</b> antippen.</li>
+      <li><b>Mikrofon an</b> tippen. Die Seite sagt „Mikrofon ist an. Sag ein Wort."</li>
+      <li>Sobald oben rechts „hört zu" steht, <b>„Weiter"</b> sagen. Nach jeder Ansage wieder, insgesamt 5 Mal. <b>Nicht tippen.</b></li>
+      <li>Bewerten, wie laut die Ansage war. Dann <b>Mikrofon aus</b>.</li>
+      <li>Dasselbe mit <b>Runde 2</b> und <b>Runde 3</b>.</li>
       <li><b>Log kopieren</b> und mir schicken.</li>
     </ol>
     <p class="hint">Der Balken zeigt, was das Mikrofon hört. Bleibt er nach einer Ansage tot, obwohl du sprichst, ist das Mikrofon stumm geschaltet.</p>
@@ -158,6 +168,12 @@
     <summary>Einstellungen</summary>
     <label for="set-sens">Empfindlichkeit: Stimme ab <span id="sens-val"></span> über dem Grundrauschen</label>
     <input type="range" id="set-sens" min="6" max="30" step="1">
+    <label for="set-play">Ansage-Art</label>
+    <select id="set-play">
+      <option value="clip">Tonaufnahme abspielen</option>
+      <option value="tts">iPhone-Stimme</option>
+      <option value="tts-reopen">iPhone-Stimme, Mikrofon danach neu öffnen</option>
+    </select>
     <label for="set-audio">Audio-Sitzung</label>
     <select id="set-audio">
       <option value="auto">Automatisch</option>
@@ -182,13 +198,13 @@
 <script>
 (() => {
   'use strict';
-  const VERSION = 'v1';
+  const VERSION = 'v2';
   const $ = (s) => document.querySelector(s);
   const TICK = 50;
 
   // ---------- Einstellungen ----------
-  const SKEY = 'strick-pegeltest-v1';
-  const settings = { sens: 14, audioSession: 'auto', voiceProc: true };
+  const SKEY = 'strick-pegeltest-v2';
+  const settings = { sens: 14, audioSession: 'auto', voiceProc: true, play: 'clip' };
   try { Object.assign(settings, JSON.parse(localStorage.getItem(SKEY) || '{}')); } catch (e) { /* egal */ }
   const persist = () => { try { localStorage.setItem(SKEY, JSON.stringify(settings)); } catch (e) { /* egal */ } };
   const HAS_AS = 'audioSession' in navigator;
@@ -203,18 +219,46 @@
     'Reihe 2, Rückreihe. Randmasche, 2 rechts, 4 links.',
     'Zopf: 6 Maschen nach rechts verkreuzen.'
   ];
+  const START_TEXT = 'Mikrofon ist an. Sag ein Wort.';
   let textIdx = 0;
-  const nextText = () => TEXTS[textIdx++ % TEXTS.length];
+  const nextIdx = () => textIdx++ % TEXTS.length;
+  const PLAY_LABEL = { clip: 'Tonaufnahme', tts: 'iPhone-Stimme', 'tts-reopen': 'iPhone-Stimme + Mikrofon neu öffnen' };
+  const ROUNDS = {
+    1: { play: 'clip', voiceProc: true, desc: 'Runde 1: Ansage als Tonaufnahme, Sprachverarbeitung an.' },
+    2: { play: 'clip', voiceProc: false, desc: 'Runde 2: Ansage als Tonaufnahme, Sprachverarbeitung aus.' },
+    3: { play: 'tts-reopen', voiceProc: true, desc: 'Runde 3: Ansage mit der iPhone-Stimme, danach wird das Mikrofon neu geöffnet.' }
+  };
+  const currentRound = () => {
+    for (const [k, r] of Object.entries(ROUNDS)) if (r.play === settings.play && r.voiceProc === settings.voiceProc) return k;
+    return null;
+  };
+
+  // ---------- Tonaufnahmen (mit Windows-Stimme Hedda erzeugt) ----------
+  const CLIP_KEYS = ['start', '0', '1', '2', '3', '4', '5'];
+  const clipRaw = {};
+  CLIP_KEYS.forEach((k) => {
+    clipRaw[k] = fetch(`clips/${k === 'start' ? 'start' : 'a' + k}.wav`).then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+    clipRaw[k].catch(() => { /* wird beim Dekodieren gemeldet */ });
+  });
+  let clipBuf = {};
+  async function decodeClips(c) {
+    clipBuf = {};
+    const t = performance.now();
+    await Promise.all(CLIP_KEYS.map(async (k) => {
+      try { const ab = await clipRaw[k]; clipBuf[k] = await c.decodeAudioData(ab.slice(0)); } catch (e) { log(`Tonaufnahme ${k} nicht geladen: ${e.message || e}`, 'err'); }
+    }));
+    log(`Tonaufnahmen bereit: ${Object.keys(clipBuf).length}/${CLIP_KEYS.length} in ${Math.round(performance.now() - t)} ms`, 'dim');
+  }
 
   // ---------- Zustand ----------
-  let micOn = false, starting = false, stream = null, track = null, ctx = null, analyser = null, buf = null, tickTimer = null;
-  let phase = 'off', phaseAt = 0; // off | listen | voice | speak | cool
+  let micOn = false, starting = false, stream = null, track = null, ctx = null, analyser = null, srcNode = null, buf = null, tickTimer = null, curSrc = null;
+  let phase = 'off', phaseAt = 0; // off | listen | voice | speak | reopen | cool
   let dbc = -100, floor = -70, thr = -56, floorHist = [];
   let aboveMs = 0, belowMs = 0, voiceStartAt = 0, voiceMax = -100;
   let zeroMs = 0, zeroLogged = false;
-  let ttsN = 0, speakMax = -100, post = null, speakToken = 0, ttsTimer = null;
+  let sessHands = 0, sessMute = 0, ttsN = 0, speakMax = -100, post = null, speakToken = 0, ttsTimer = null;
   const hist = [];
-  const stats = { ansagen: 0, stimme: 0, freihaendig: 0, tipps: 0, stumm: 0, wiederAktiv: 0, nullsignal: 0, nachAnsageNichts: 0, ansageFehler: 0, ansageOhneEnde: 0 };
+  const stats = { ansagen: 0, stimme: 0, freihaendig: 0, tipps: 0, stumm: 0, wiederAktiv: 0, nullsignal: 0, nachAnsageNichts: 0, ansageFehler: 0, ansageOhneEnde: 0, neuGeoeffnet: 0 };
 
   const fmt = (d) => d <= -99.5 ? 'Stille' : `${Math.round(d)} dB`;
   const fmtB = (b) => b === true ? 'an' : b === false ? 'aus' : '?';
@@ -241,9 +285,11 @@
     dbc = level();
 
     // Reine Nullen = Mikrofon liefert nichts (stumm geschaltet)
-    if (dbc <= -100) {
+    if (phase === 'reopen') {
+      zeroMs = 0;
+    } else if (dbc <= -100) {
       zeroMs += TICK;
-      if (zeroMs >= 1000 && !zeroLogged) { zeroLogged = true; stats.nullsignal++; log('Mikrofon liefert reine Stille (Nullsignal)' + sessInfo(), 'err'); }
+      if (zeroMs >= 1000 && !zeroLogged) { zeroLogged = true; stats.nullsignal++; sessMute++; render(); log('Mikrofon liefert reine Stille (Nullsignal)' + sessInfo(), 'err'); }
     } else {
       if (zeroLogged) log(`Signal wieder da nach ${(zeroMs / 1000).toFixed(1)} s`, 'ok');
       zeroMs = 0; zeroLogged = false;
@@ -291,11 +337,11 @@
   function onVoice(dur) {
     stats.stimme++;
     const afterTts = ttsN > 0;
-    if (afterTts) stats.freihaendig++;
+    if (afterTts) { stats.freihaendig++; sessHands++; }
     const since = post ? ` · ${((voiceStartAt - post.start) / 1000).toFixed(1)} s nach Ende von Ansage ${post.n}` : '';
-    log(`Stimme erkannt (${dur} ms, Spitze ${fmt(voiceMax)}, Schwelle ${fmt(thr)})${since}` + (afterTts ? ` → freihändig Nr. ${stats.freihaendig}` : ''), 'ok');
+    log(`Stimme erkannt (${dur} ms, Spitze ${fmt(voiceMax)}, Schwelle ${fmt(thr)})${since}` + (afterTts ? ` → freihändig Nr. ${sessHands}` : ''), 'ok');
     post = null;
-    speak(nextText(), 'Stimme');
+    announce(nextIdx(), 'Stimme');
   }
 
   // ---------- Sprachausgabe ----------
@@ -310,16 +356,21 @@
     speechSynthesis.onvoiceschanged = () => { voice = pickVoice(); };
   }
 
-  function speak(text, src) {
-    if (!window.speechSynthesis) { log('Keine Sprachausgabe vorhanden', 'err'); return; }
+  function stopCurrent() {
+    if (curSrc) { const s = curSrc; curSrc = null; s.onended = null; try { s.stop(); } catch (e) { /* egal */ } }
+    if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) { speechSynthesis.cancel(); log('Vorherige Ansage abgebrochen', 'dim'); }
+  }
+
+  function announce(key, src) {
+    key = String(key);
+    const text = key === 'start' ? START_TEXT : TEXTS[Number(key)];
+    const mode = settings.play;
+    if (mode === 'clip' && !ctx) { toast('Erst „Mikrofon an" tippen'); return; }
+    if (mode !== 'clip' && !window.speechSynthesis) { log('Keine Sprachausgabe vorhanden', 'err'); return; }
     const token = ++speakToken;
     clearTimeout(ttsTimer);
-    if (speechSynthesis.speaking || speechSynthesis.pending) { speechSynthesis.cancel(); log('Vorherige Ansage abgebrochen', 'dim'); }
+    stopCurrent();
     const n = ++ttsN; stats.ansagen++;
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = 'de-DE';
-    if (voice) { u.voice = voice; u.lang = voice.lang; }
-    u.rate = 1;
     speakMax = -100; post = null;
     $('#spoken').textContent = text;
     setPhase('speak');
@@ -329,21 +380,67 @@
       if (token !== speakToken) return;
       speakToken++;
       clearTimeout(ttsTimer);
+      curSrc = null;
       const ms = Math.round(performance.now() - t);
       if (why === 'end') log(`Ansage ${n} beendet nach ${ms} ms · Pegel währenddessen bis ${fmt(speakMax)}`, started ? 'dim' : 'warn');
       else if (why === 'error') { stats.ansageFehler++; log(`Ansage ${n} Fehler: ${err}`, 'err'); }
       else { stats.ansageOhneEnde++; log(`Ansage ${n}: kein Ende gemeldet nach ${ms} ms`, 'warn'); }
-      if (micOn) {
-        post = { n, start: performance.now(), max: -100, zero: false, reported: false };
-        afterTtsCheck(n);
-        setPhase('cool');
-      } else setPhase('off');
+      if (!micOn) { setPhase('off'); return; }
+      afterTtsCheck(n);
+      const arm = () => { post = { n, start: performance.now(), max: -100, zero: false, reported: false }; setPhase('cool'); };
+      if (mode === 'tts-reopen') { setPhase('reopen'); reopenMic(n).then(() => { if (micOn) arm(); }); }
+      else arm();
     };
-    u.onstart = () => { if (token === speakToken) { started = true; log(`Ansage ${n} startet (${src}) nach ${Math.round(performance.now() - t)} ms` + sessInfo(), 'dim'); } };
+
+    if (mode === 'clip') {
+      const b = clipBuf[key];
+      if (!b) { finish('error', 'Tonaufnahme fehlt'); return; }
+      const c = ctx;
+      const go = () => {
+        if (token !== speakToken) return;
+        const s = c.createBufferSource();
+        s.buffer = b;
+        s.connect(c.destination);
+        s.onended = () => finish('end');
+        curSrc = s;
+        s.start();
+        started = true;
+        log(`Ansage ${n} startet als Tonaufnahme (${src}) nach ${Math.round(performance.now() - t)} ms · Audio-Kontext ${c.state}` + sessInfo(), 'dim');
+      };
+      ttsTimer = setTimeout(() => finish('timeout'), b.duration * 1000 + 3000);
+      if (c.state !== 'running') {
+        log(`Audio-Kontext ist ${c.state} – wird fortgesetzt`, 'warn');
+        c.resume().then(go).catch((e) => finish('error', 'Audio-Kontext: ' + e.message));
+      } else go();
+      return;
+    }
+
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'de-DE';
+    if (voice) { u.voice = voice; u.lang = voice.lang; }
+    u.rate = 1;
+    u.onstart = () => { if (token === speakToken) { started = true; log(`Ansage ${n} startet mit iPhone-Stimme (${src}) nach ${Math.round(performance.now() - t)} ms` + sessInfo(), 'dim'); } };
     u.onend = () => finish('end');
     u.onerror = (e) => finish('error', e.error || 'unbekannt');
     ttsTimer = setTimeout(() => finish('timeout'), 2500 + text.length * 110);
     speechSynthesis.speak(u);
+  }
+
+  async function reopenMic(n) {
+    const t = performance.now();
+    if (srcNode) { try { srcNode.disconnect(); } catch (e) { /* egal */ } srcNode = null; }
+    if (track) { track.onmute = track.onunmute = track.onended = null; }
+    if (stream) stream.getTracks().forEach((x) => x.stop());
+    stream = track = null;
+    try {
+      const ns = await navigator.mediaDevices.getUserMedia(constraints());
+      if (!micOn || !ctx) { ns.getTracks().forEach((x) => x.stop()); return; }
+      attachStream(ns);
+      stats.neuGeoeffnet++;
+      log(`Mikrofon nach Ansage ${n} neu geöffnet in ${Math.round(performance.now() - t)} ms · Spur ${track.readyState}${track.muted ? ', stumm' : ''} · Audio-Kontext ${ctx.state}` + sessInfo(), track.muted ? 'warn' : 'ok');
+    } catch (e) {
+      log(`Mikrofon neu öffnen fehlgeschlagen: ${e.name} – ${e.message}`, 'err');
+    }
   }
 
   function afterTtsCheck(n) {
@@ -371,56 +468,71 @@
     ctx = c;
     c.onstatechange = () => log('Audio-Kontext: ' + c.state + sessInfo(), c.state === 'running' ? 'dim' : 'warn');
     c.resume().catch(() => { /* egal */ });
-    if (window.speechSynthesis) {
+    if (settings.play !== 'clip' && window.speechSynthesis) {
+      // iPhone-Stimme innerhalb des Tippens freischalten (bei Tonaufnahmen nicht nötig)
       const u = new SpeechSynthesisUtterance(' ');
       u.volume = 0;
       speechSynthesis.speak(u);
     }
     const vp = settings.voiceProc;
+    let ns;
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: vp, noiseSuppression: vp, autoGainControl: vp } });
+      ns = await navigator.mediaDevices.getUserMedia(constraints());
     } catch (e) {
       starting = false; ctx = null; c.onstatechange = null; c.close().catch(() => {});
       log(`Mikrofon nicht verfügbar: ${e.name} – ${e.message}`, 'err');
       if (e.name === 'NotAllowedError') toast('Mikrofon in Safari erlauben');
       render(); return;
     }
-    if (!starting) { stream.getTracks().forEach((t) => t.stop()); stream = null; return; } // inzwischen abgebrochen
-    track = stream.getAudioTracks()[0];
-    track.onmute = () => { stats.stumm++; log('Mikrofon-Spur stumm geschaltet (mute)' + sessInfo(), 'err'); render(); };
-    track.onunmute = () => { stats.wiederAktiv++; log('Mikrofon-Spur wieder aktiv (unmute)' + sessInfo(), 'ok'); };
-    track.onended = () => log('Mikrofon-Spur beendet (ended)', 'err');
-    const src = c.createMediaStreamSource(stream);
+    if (!starting) { ns.getTracks().forEach((t) => t.stop()); return; } // inzwischen abgebrochen
     analyser = c.createAnalyser();
     analyser.fftSize = 1024;
     buf = new Float32Array(analyser.fftSize);
     const silent = c.createGain();
     silent.gain.value = 0;
-    src.connect(analyser); analyser.connect(silent); silent.connect(c.destination);
+    analyser.connect(silent); silent.connect(c.destination);
+    attachStream(ns);
     micOn = true; starting = false;
-    floorHist = []; floor = -70; aboveMs = 0; post = null; ttsN = 0; zeroMs = 0; zeroLogged = false;
+    floorHist = []; floor = -70; aboveMs = 0; post = null; ttsN = 0; sessHands = 0; sessMute = 0; zeroMs = 0; zeroLogged = false;
     const s = track.getSettings ? track.getSettings() : {};
-    log(`Mikrofon an · Sprachverarbeitung ${vp ? 'an' : 'aus'} (Echo ${fmtB(s.echoCancellation)}, Rauschen ${fmtB(s.noiseSuppression)}, Pegel ${fmtB(s.autoGainControl)}) · Audio-Kontext ${c.state} · ${c.sampleRate} Hz` + sessInfo(), 'ok');
+    log(`Mikrofon an · Runde ${currentRound() || 'eigene'} · Ansage-Art ${PLAY_LABEL[settings.play]} · Sprachverarbeitung ${vp ? 'an' : 'aus'} (Echo ${fmtB(s.echoCancellation)}, Rauschen ${fmtB(s.noiseSuppression)}, Pegel ${fmtB(s.autoGainControl)}) · Audio-Kontext ${c.state} · ${c.sampleRate} Hz` + sessInfo(), 'ok');
     if (HAS_AS) navigator.audioSession.onstatechange = () => log('Audio-Sitzung jetzt: ' + navigator.audioSession.type + ' (' + navigator.audioSession.state + ')', 'warn');
     requestWake();
     tickTimer = setInterval(onTick, TICK);
-    speak('Mikrofon ist an. Sag ein Wort.', 'Start');
+    if (settings.play === 'clip') { setPhase('cool'); await decodeClips(c); if (!micOn || ctx !== c) return; }
+    announce('start', 'Start');
+  }
+
+  function constraints() {
+    const vp = settings.voiceProc;
+    return { audio: { echoCancellation: vp, noiseSuppression: vp, autoGainControl: vp } };
+  }
+
+  function attachStream(ns) {
+    stream = ns;
+    track = ns.getAudioTracks()[0];
+    track.onmute = () => { stats.stumm++; sessMute++; log('Mikrofon-Spur stumm geschaltet (mute)' + sessInfo(), 'err'); render(); };
+    track.onunmute = () => { stats.wiederAktiv++; log('Mikrofon-Spur wieder aktiv (unmute)' + sessInfo(), 'ok'); };
+    track.onended = () => log('Mikrofon-Spur beendet (ended)', 'err');
+    srcNode = ctx.createMediaStreamSource(ns);
+    srcNode.connect(analyser);
   }
 
   function micStop(reason) {
     if (!micOn && !ctx) return;
     clearInterval(tickTimer); tickTimer = null;
     speakToken++; clearTimeout(ttsTimer);
-    if (window.speechSynthesis) speechSynthesis.cancel();
+    if (curSrc) { const s = curSrc; curSrc = null; s.onended = null; try { s.stop(); } catch (e) { /* egal */ } }
+    if (window.speechSynthesis && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
     if (track) { track.onmute = track.onunmute = track.onended = null; }
     if (stream) stream.getTracks().forEach((t) => t.stop());
     if (ctx) { ctx.onstatechange = null; ctx.close().catch(() => {}); }
     if (HAS_AS) navigator.audioSession.onstatechange = null;
-    stream = track = analyser = ctx = null;
+    stream = track = analyser = srcNode = ctx = null;
     micOn = false; starting = false; post = null;
     releaseWake();
     setPhase('off');
-    log(`Mikrofon aus${reason ? ' · ' + reason : ''} · bisher freihändig ${stats.freihaendig}`, 'dim');
+    log(`Mikrofon aus${reason ? ' · ' + reason : ''} · in dieser Runde freihändig ${sessHands}`, 'dim');
   }
 
   // ---------- Bildschirm wach halten ----------
@@ -492,15 +604,18 @@
   }
   function render() {
     const st = $('#status');
-    const map = { off: ['Mikro aus', ''], listen: ['hört zu', ' listening'], voice: ['Stimme …', ' listening'], speak: ['spricht', ' speaking'], cool: ['kurz warten', ''] };
+    const map = { off: ['Mikro aus', ''], listen: ['hört zu', ' listening'], voice: ['Stimme …', ' listening'], speak: ['spricht', ' speaking'], reopen: ['Mikro neu …', ' attention'], cool: ['kurz warten', ''] };
     const [txt, cls] = starting ? ['startet …', ''] : (map[phase] || map.off);
     st.textContent = txt; st.className = 'pill' + cls;
     $('#mic').textContent = micOn || starting ? 'Mikrofon aus' : 'Mikrofon an';
     $('#mic').classList.toggle('primary', !micOn && !starting);
-    $('#st-hands').textContent = stats.freihaendig;
-    $('#st-tts').textContent = stats.ansagen;
-    $('#st-mute').textContent = stats.stumm + stats.nullsignal;
+    $('#st-hands').textContent = sessHands;
+    $('#st-tts').textContent = ttsN;
+    $('#st-mute').textContent = sessMute;
     if (!micOn) drawMeter();
+    const r = currentRound();
+    document.querySelectorAll('[data-round]').forEach((b) => b.classList.toggle('primary', b.dataset.round === r));
+    $('#rounddesc').textContent = r ? ROUNDS[r].desc : `Eigene Einstellung: ${PLAY_LABEL[settings.play]}, Sprachverarbeitung ${settings.voiceProc ? 'an' : 'aus'}.`;
   }
 
   // ---------- Protokoll ----------
@@ -521,7 +636,7 @@
       `Strick-Pegeltest ${VERSION} · ${new Date().toLocaleString('de-CH')}`,
       `Gerät: ${navigator.userAgent}`,
       `Home-Bildschirm-App: ${isStandalone() ? 'ja' : 'nein'} · Audio-Sitzung steuerbar: ${HAS_AS ? 'ja' : 'nein'}`,
-      `Einstellungen: Empfindlichkeit +${settings.sens} dB · Audio-Sitzung ${settings.audioSession} · Sprachverarbeitung ${settings.voiceProc ? 'an' : 'aus'} · Stimme ${voice ? voice.name + ' (' + voice.lang + ')' : 'Standard'}`,
+      `Einstellungen: Runde ${currentRound() || 'eigene'} · Ansage-Art ${PLAY_LABEL[settings.play]} · Empfindlichkeit +${settings.sens} dB · Audio-Sitzung ${settings.audioSession} · Sprachverarbeitung ${settings.voiceProc ? 'an' : 'aus'} · Stimme ${voice ? voice.name + ' (' + voice.lang + ')' : 'Standard'}`,
       `Statistik: ${JSON.stringify(stats)}`,
       '',
       ...LOG.map((e) => `${e.ts} ${e.msg}`)
@@ -542,23 +657,32 @@
 
   // ---------- Bedienung ----------
   $('#mic').addEventListener('click', () => { if (micOn || starting) micStop(); else micStart(); });
-  $('#saybtn').addEventListener('click', () => { stats.tipps++; log('Tipp: Ansage', 'dim'); speak(nextText(), 'Tipp'); });
+  $('#saybtn').addEventListener('click', () => { stats.tipps++; log('Tipp: Ansage', 'dim'); announce(nextIdx(), 'Tipp'); });
   document.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', () => {
-    log(`Bewertung: Ansage ${b.dataset.rate} · Sprachverarbeitung ${settings.voiceProc ? 'an' : 'aus'} · Audio-Sitzung ${settings.audioSession}`, 'ok');
+    log(`Bewertung: Ansage ${b.dataset.rate} · Runde ${currentRound() || 'eigene'} · ${PLAY_LABEL[settings.play]} · Sprachverarbeitung ${settings.voiceProc ? 'an' : 'aus'} · Audio-Sitzung ${settings.audioSession}`, 'ok');
     toast('Notiert: ' + b.dataset.rate);
   }));
   $('#copylog').addEventListener('click', copyLog);
   $('#clearlog').addEventListener('click', () => { LOG.length = 0; $('#log').innerHTML = ''; $('#logfallback').hidden = true; });
 
-  const sens = $('#set-sens'), audio = $('#set-audio'), vp = $('#set-vp');
-  sens.value = settings.sens; audio.value = settings.audioSession; vp.checked = settings.voiceProc;
+  const sens = $('#set-sens'), audio = $('#set-audio'), vp = $('#set-vp'), play = $('#set-play');
+  const syncSettings = () => { sens.value = settings.sens; audio.value = settings.audioSession; vp.checked = settings.voiceProc; play.value = settings.play; };
+  syncSettings();
   const sensLabel = () => { $('#sens-val').textContent = settings.sens + ' dB'; };
   sensLabel();
   if (!HAS_AS) { audio.disabled = true; audio.options[0].textContent = 'Auf diesem Gerät nicht verfügbar'; }
   const restart = () => { if (micOn) { micStop('Einstellung geändert'); toast('Einstellung geändert – tippe auf Mikrofon an'); } };
   sens.addEventListener('input', () => { settings.sens = Number(sens.value); sensLabel(); persist(); });
   audio.addEventListener('change', () => { settings.audioSession = audio.value; persist(); log('Audio-Sitzung gewählt: ' + audio.value, 'dim'); restart(); });
-  vp.addEventListener('change', () => { settings.voiceProc = vp.checked; persist(); log('Sprachverarbeitung ' + (vp.checked ? 'an' : 'aus'), 'dim'); restart(); });
+  vp.addEventListener('change', () => { settings.voiceProc = vp.checked; persist(); log('Sprachverarbeitung ' + (vp.checked ? 'an' : 'aus'), 'dim'); restart(); render(); });
+  play.addEventListener('change', () => { settings.play = play.value; persist(); log('Ansage-Art: ' + PLAY_LABEL[settings.play], 'dim'); restart(); render(); });
+  document.querySelectorAll('[data-round]').forEach((b) => b.addEventListener('click', () => {
+    const r = ROUNDS[b.dataset.round];
+    settings.play = r.play; settings.voiceProc = r.voiceProc;
+    persist(); syncSettings();
+    log(`Runde ${b.dataset.round} gewählt`, 'dim');
+    restart(); render();
+  }));
 
   render();
   checkUpdate();
