@@ -143,7 +143,6 @@
   .filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; font-size: 0; }
   .errtext { color: var(--err); font-size: 14px; font-weight: 600; }
   .oktext { color: var(--ok); font-size: 14px; font-weight: 600; }
-  .links { display: flex; flex-direction: column; gap: 6px; }
   .small { font-size: 13px; color: var(--muted); text-align: center; }
 
   dialog {
@@ -214,7 +213,7 @@
 <div id="meldung" role="status" aria-live="polite"></div>
 
 <script type="module">
-const VERSION = 's1';
+const VERSION = 's2';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -747,40 +746,17 @@ function htmlProjekt(pid) {
 
 function htmlEinstellungen() {
   let h = kopf('Einstellungen', '#/');
-  let abgleich;
-  if (S.modus === 'online') {
-    abgleich = `<p>Angemeldet als <b>${esc(S.user.email)}</b>.</p>
-      <p class="hint">Deine Projekte werden über dein eigenes Firebase-Projekt zwischen deinen Geräten abgeglichen. Lesen und schreiben kann nur dein Konto.</p>
-      <div><button class="btn small" data-act="abmelden">Abmelden</button></div>`;
-  } else if (S.modus === 'fehler') {
-    abgleich = `<p>Der Abgleich ist gerade nicht erreichbar. Prüf die Internetverbindung und lade die Seite neu.</p>`;
-  } else {
-    abgleich = `<p>Noch nicht eingerichtet. Deine Projekte liegen nur in diesem Browser.</p>`;
-  }
-  h += `<section class="card"><h2>Abgleich zwischen Geräten</h2>${abgleich}</section>`;
+  let konto;
+  if (S.modus === 'online') konto = `<p>Angemeldet als <b>${esc(S.user.email)}</b>.</p><div><button class="btn small" data-act="abmelden">Abmelden</button></div>`;
+  else if (S.modus === 'fehler') konto = `<p>Der Abgleich ist gerade nicht erreichbar. Prüf die Internetverbindung und lade die Seite neu.</p>`;
+  else konto = `<p>Noch nicht eingerichtet. Deine Projekte liegen nur in diesem Browser.</p>`;
+  h += `<section class="card"><h2>Konto</h2>${konto}</section>`;
 
   const az = LS.get(K_AZURE);
   const hatKey = !!(az && az.key);
-  h += `<section class="card"><h2>Ansagen (Azure-Sprachdienst)</h2>
-    <p>${hatKey ? `Schlüssel in diesem Browser gespeichert (endet auf …${esc(String(az.key).slice(-4))}), Region ${esc(az.region)}.` : 'In diesem Browser ist noch kein Schlüssel gespeichert.'}</p>
-    <p class="hint">Der Schlüssel bleibt nur auf diesem Gerät und wird nicht abgeglichen. Auf jedem Gerät einmal eingeben, auf dem iPhone auch in der Home-Screen-App.</p>
-    <form id="azureform" class="stack" autocomplete="off">
-      <label class="f">Schlüssel 1<input type="password" id="azkey" autocomplete="off" spellcheck="false" placeholder="${hatKey ? 'neuen Schlüssel einfügen' : 'aus dem Azure-Portal einfügen'}"></label>
-      <label class="f">Region<input type="text" id="azregion" value="${esc(hatKey ? az.region : 'switzerlandnorth')}" autocapitalize="off" spellcheck="false"></label>
-      <p id="azmeldung" class="hint"></p>
-      <div class="actions"><button type="button" class="btn small danger" data-act="azure-loeschen" ${hatKey ? '' : 'disabled'}>Schlüssel löschen</button><span class="spacer"></span><button class="btn small primary">Speichern</button></div>
-    </form></section>`;
-
-  if (ansageIndex === null) ladeAnsageIndex().then(() => { if (route().seite === 'einstellungen') render(); });
-  const anzahl = ansageIndex ? ansageIndex.size : null;
-  h += `<section class="card"><h2>Ansagen auf diesem Gerät</h2>
-    <p>${anzahl === null ? 'Wird gezählt …' : anzahl ? `${anzahl} Sätze von Ingrid gespeichert.` : 'Noch keine Sätze gespeichert.'}</p>
-    <p class="hint">Die Sätze für den Strick-Modus erzeugt jedes Gerät selbst und behält sie für sich. Löschen schadet nichts, sie lassen sich jederzeit neu erzeugen.</p>
-    <div><button class="btn small" data-act="ansagen-loeschen" ${anzahl ? '' : 'disabled'}>Alle löschen</button></div></section>`;
-
-  h += `<section class="card"><h2>Testseiten</h2><div class="links">
-    <a href="sprachtest/">Sprachtest</a><a href="pegeltest/">Pegeltest</a><a href="stimmen/">Stimmenvergleich</a><a href="ingrid/">Ingrid-Test</a>
-  </div></section>`;
+  h += `<section class="card"><h2>Azure-Schlüssel</h2>
+    <p class="${hatKey ? 'oktext' : 'errtext'}">${hatKey ? `✓ Auf diesem Gerät gespeichert (endet auf <span style="white-space:nowrap">…${esc(String(az.key).slice(-4))})</span>` : 'Fehlt auf diesem Gerät. Ohne Schlüssel gibt es keine Ansagen.'}</p>
+    <div><button class="btn small${hatKey ? '' : ' primary'}" data-act="azure-dialog">${hatKey ? 'Schlüssel ändern' : 'Schlüssel eingeben'}</button></div></section>`;
   h += `<p class="small">Strick-Assistent ${VERSION}</p>`;
   return `<main>${h}</main>`;
 }
@@ -807,7 +783,7 @@ function render() {
   if (SM.key && SM.key !== smKey) smBeenden();
   if (S.modus === 'anmelden') { app.innerHTML = htmlAnmelden(); bindAnmelden(); return; }
   if (smKey) { SM.key = smKey; app.innerHTML = htmlStricken(); bindStricken(); }
-  else if (r.seite === 'einstellungen') { app.innerHTML = htmlEinstellungen(); bindEinstellungen(); }
+  else if (r.seite === 'einstellungen') app.innerHTML = htmlEinstellungen();
   else if (r.seite === 'projekt' && S.projekte[r.pid]) app.innerHTML = htmlProjekt(r.pid);
   else if (r.seite === 'projekt' && S.modus === 'start') app.innerHTML = `<main>${kopf('Strick-Assistent', '#/')}<p class="empty">Lädt …</p></main>`;
   else if (r.seite === 'projekt') app.innerHTML = `<main>${kopf('Nicht gefunden', '#/')}<p class="empty">Dieses Projekt gibt es nicht mehr.</p></main>`;
@@ -872,27 +848,35 @@ function lokalVerwerfen() {
 }
 
 // ---------- Einstellungen: Azure-Schlüssel (nur auf diesem Gerät, nie abgeglichen) ----------
-function bindEinstellungen() {
-  const form = $('#azureform');
-  if (!form) return;
-  form.addEventListener('submit', e => {
-    e.preventDefault();
-    const key = $('#azkey').value.trim(), region = $('#azregion').value.trim().toLowerCase();
-    const m = $('#azmeldung');
-    if (!/^[a-z0-9]{2,40}$/.test(region)) { m.textContent = 'Die Region sieht nicht richtig aus, zum Beispiel switzerlandnorth.'; m.className = 'errtext'; return; }
-    const alt = LS.get(K_AZURE);
-    const neu = key || (alt && alt.key);
-    if (!neu || !/^[A-Za-z0-9]{20,120}$/.test(neu)) { m.textContent = 'Der Schlüssel sieht nicht richtig aus. Bitte Schlüssel 1 aus dem Azure-Portal einfügen.'; m.className = 'errtext'; return; }
+function dlgAzure() {
+  const az = LS.get(K_AZURE);
+  const hatKey = !!(az && az.key);
+  const inhalt = `<h2>Azure-Schlüssel</h2>
+    <p class="hint">Bleibt nur auf diesem Gerät und wird nicht abgeglichen. Auf jedem Gerät einmal eingeben, auf dem iPhone auch in der Home-Screen-App.</p>
+    <label class="f">Schlüssel 1<input type="password" name="azkey" autocomplete="off" spellcheck="false" placeholder="${hatKey ? 'neuen Schlüssel einfügen' : 'aus dem Azure-Portal einfügen'}"></label>
+    <label class="f">Region<input type="text" name="azregion" value="${esc(hatKey ? az.region : 'switzerlandnorth')}" autocapitalize="off" spellcheck="false"></label>
+    <p id="azmeldung" class="errtext" hidden></p>
+    ${knoepfe(hatKey)}`;
+  oeffneDialog(inhalt, form => {
+    const key = form.azkey.value.trim(), region = form.azregion.value.trim().toLowerCase();
+    const m = form.querySelector('#azmeldung');
+    const fehler = t => { m.textContent = t; m.hidden = false; return false; };
+    if (!/^[a-z0-9]{2,40}$/.test(region)) return fehler('Die Region sieht nicht richtig aus, zum Beispiel switzerlandnorth.');
+    const neu = key || (hatKey && az.key);
+    if (!neu || !/^[A-Za-z0-9]{20,120}$/.test(neu)) return fehler('Der Schlüssel sieht nicht richtig aus. Bitte Schlüssel 1 aus dem Azure-Portal einfügen.');
     LS.set(K_AZURE, { key: neu, region });
     render();
     melde('Schlüssel gespeichert, nur auf diesem Gerät.');
+  }, (form, d) => {
+    const del = form.querySelector('#loeschen');
+    if (del) del.addEventListener('click', () => {
+      if (!confirm('Den Azure-Schlüssel von diesem Gerät löschen?')) return;
+      d.close();
+      LS.del(K_AZURE);
+      render();
+      melde('Schlüssel gelöscht.');
+    });
   });
-}
-function azureLoeschen() {
-  if (!confirm('Den Azure-Schlüssel aus diesem Browser löschen?')) return;
-  LS.del(K_AZURE);
-  render();
-  melde('Schlüssel gelöscht.');
 }
 
 // ---------- Dialoge ----------
@@ -1168,7 +1152,8 @@ async function ladePcm(text) {
   return e;
 }
 async function ansagenLoeschen() {
-  if (!confirm('Alle gespeicherten Ansagen auf diesem Gerät löschen? Sie lassen sich jederzeit neu erzeugen.')) return;
+  if (!confirm('Alle gespeicherten Ansagen auf diesem Gerät löschen? Danach erzeugt das Gerät sie neu, das braucht den Azure-Schlüssel und etwas Zeit.')) return;
+  if (SM.key) { mikroAus(); SM.token++; stoppeTon(); SM.spricht = false; SM.letzter = null; }
   try { await idbTx('readwrite', st => st.clear()); ansageIndex = new Set(); pcmCache.clear(); melde('Ansagen gelöscht.'); }
   catch (e) { melde('Löschen hat nicht geklappt.', 'err'); }
   render();
@@ -1732,7 +1717,8 @@ function htmlStricken() {
   if (P.r > pl.R && st.status !== 'fertig') h += `<div class="notice">Ende der Strickschrift erreicht.<div class="actions"><button class="btn small primary" data-act="sm-fertig">Teil als fertig markieren</button></div></div>`;
   h += htmlSchrift(k, aktiv);
   h += `<details class="card" id="sm-prot"${SM.protOffen ? ' open' : ''}><summary>Protokoll</summary><pre class="sm-log" id="sm-log">${esc(smLogText(false))}</pre>
-    <div><button class="btn small" data-act="sm-kopieren">Protokoll kopieren</button></div></details>`;
+    <div class="actions"><button class="btn small" data-act="sm-kopieren">Protokoll kopieren</button><span class="spacer"></span><button class="btn small danger" data-act="ansagen-loeschen">Ansagen neu erzeugen</button></div>
+    <p class="hint">"Ansagen neu erzeugen" löscht alle auf diesem Gerät gespeicherten Sätze, zum Beispiel wenn einer abgeschnitten klingt.</p></details>`;
   return `<main>${h}</main>`;
 }
 function bindStricken() {
@@ -1788,7 +1774,7 @@ document.addEventListener('click', e => {
   else if (act === 'abmelden') abmelden();
   else if (act === 'lokal-uebernehmen') lokalUebernehmen();
   else if (act === 'lokal-verwerfen') lokalVerwerfen();
-  else if (act === 'azure-loeschen') azureLoeschen();
+  else if (act === 'azure-dialog') dlgAzure();
   else if (act === 'ansagen-loeschen') ansagenLoeschen();
   else if (act === 'sm-cmd') { el.blur(); smBefehl({ typ: el.dataset.cmd, label: LABEL[el.dataset.cmd] }, 'tipp'); }
   else if (act === 'sm-mikro') {
