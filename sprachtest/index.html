@@ -97,13 +97,15 @@
     opacity: 0; transition: opacity .2s; pointer-events: none;
   }
   .toast.show { opacity: 1; }
+  .rate3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .hint { font-size: 14px; color: var(--muted); margin: 8px 0 0; }
   .foot { font-size: 12px; color: var(--muted); text-align: center; }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>Strick-Sprachtest<span class="ver">v3</span></h1>
+    <h1>Strick-Sprachtest<span class="ver">v4</span></h1>
     <span id="status" class="pill">Mikro aus</span>
   </header>
 
@@ -112,14 +114,25 @@
     <button class="btn small wide primary" id="updatebtn">Neu laden</button>
   </div>
 
+  <section class="card">
+    <div class="rowlabel">Testrunde</div>
+    <div class="rate3" id="rounds" style="grid-template-columns:1fr 1fr">
+      <button class="btn small" data-round="1">Runde 1</button>
+      <button class="btn small" data-round="2">Runde 2</button>
+    </div>
+    <p class="hint" id="rounddesc"></p>
+  </section>
+
   <details class="card" id="howto">
     <summary>So testest du</summary>
     <ol>
-      <li>Stummschalter aus, Lautstärke hoch. Oben neben dem Titel muss „v3" stehen.</li>
-      <li><b>Test A</b> (Standard): Start tippen, „Start" sagen, dann <b>ohne zu tippen</b> ein paar Mal „Weiter", „Nochmal", „Zurück" sagen. Jeweils warten, bis die Ansage fertig ist.</li>
-      <li>„Mikrofon aus" tippen.</li>
-      <li><b>Test B</b>: Unter Einstellungen die Strategie auf „B" stellen, Start tippen und dasselbe nochmals.</li>
-      <li><b>Log kopieren</b> und mir in den Chat einfügen. Das Protokoll enthält beide Tests.</li>
+      <li>In <b>Safari</b> öffnen. Stummschalter aus, Lautstärke hoch, Kopfhörer getrennt. Oben muss „v4" stehen.</li>
+      <li>Oben <b>Runde 1</b> antippen.</li>
+      <li><b>Start</b> tippen und das Mikrofon erlauben.</li>
+      <li>Sobald oben rechts „hört zu" steht, <b>„Start"</b> sagen. Danach <b>ohne zu tippen</b> etwa 10 Befehle: „Weiter", „Weiter", „Nochmal", „Zurück", „Weiter", „Wo bin ich?", „Gehe zu Reihe 3", „Weiter" … Jeweils warten, bis die Ansage fertig ist.</li>
+      <li>Unten bewerten, wie gut du die Ansagen verstanden hast. Dann <b>Mikrofon aus</b>.</li>
+      <li>Dasselbe mit <b>Runde 2</b>.</li>
+      <li><b>Log kopieren</b> und mir schicken.</li>
     </ol>
   </details>
 
@@ -149,6 +162,15 @@
     <div class="stat"><b id="s-err">0</b><span>Fehler</span></div>
   </section>
 
+  <section class="card">
+    <div class="rowlabel">Wie gut hast du die Ansagen verstanden?</div>
+    <div class="rate3">
+      <button class="btn small" data-rate="gut">Gut</button>
+      <button class="btn small" data-rate="geht so">Geht so</button>
+      <button class="btn small" data-rate="schlecht">Schlecht</button>
+    </div>
+  </section>
+
   <details class="card" id="diag">
     <summary>Gerät &amp; Diagnose</summary>
     <button class="btn small wide" id="ttstest">Tontest (Ansage ohne Befehl)</button>
@@ -162,6 +184,11 @@
       <option value="A">A · Mikrofon für jede Ansage aus und wieder an</option>
       <option value="B">B · Mikrofon die ganze Zeit offen lassen</option>
       <option value="custom">Eigene Einstellung</option>
+    </select>
+    <label for="set-voiceout">Ansage-Art</label>
+    <select id="set-voiceout">
+      <option value="clip">Tonaufnahme (zusammengesetzte Wörter)</option>
+      <option value="tts">iPhone-Stimme</option>
     </select>
     <label for="set-lang">Sprache der Erkennung</label>
     <select id="set-lang">
@@ -222,11 +249,11 @@
 <script>
 (() => {
   'use strict';
-  const VERSION = 'v3';
+  const VERSION = 'v4';
   const $ = (s) => document.querySelector(s);
 
   // ---------- Speicher (nur Komfort; Seite funktioniert auch ohne) ----------
-  const STORE_KEY = 'strick-sprachtest-v1';
+  const STORE_KEY = 'strick-sprachtest-v4';
   const store = {
     get() { try { return JSON.parse(localStorage.getItem(STORE_KEY)) || {}; } catch (e) { return {}; } },
     set(v) { try { localStorage.setItem(STORE_KEY, JSON.stringify(v)); } catch (e) { /* egal */ } }
@@ -234,7 +261,7 @@
   const saved = store.get();
   const settings = Object.assign(
     { lang: 'de-CH', voiceURI: '', rate: 1.0, x: 6, mode: 'short', fast: true, gap: 300,
-      preDelay: 250, stopMode: 'stop', audioSession: 'auto', micDuringTts: 'stop', echoGuard: 800 },
+      preDelay: 250, stopMode: 'stop', audioSession: 'auto', micDuringTts: 'stop', echoGuard: 800, voiceOut: 'clip' },
     saved.settings || {}
   );
 
@@ -414,6 +441,14 @@
   let rec = null, micOn = false, listening = false, speaking = false, needsTap = false;
   let restartTimer = null, lastEndAt = 0, errStreak = 0, sessCounter = 0, echoUntil = 0;
   let recEndWaiters = [];
+  const ROUNDS = {
+    1: { mode: 'short', micDuringTts: 'stop', voiceOut: 'clip', desc: 'Runde 1: Strategie A (Mikrofon für jede Ansage aus und wieder an), Ansage als Tonaufnahme.' },
+    2: { mode: 'continuous', micDuringTts: 'keep', voiceOut: 'clip', desc: 'Runde 2: Strategie B (Mikrofon bleibt offen), Ansage als Tonaufnahme.' }
+  };
+  const currentRound = () => {
+    for (const [k, r] of Object.entries(ROUNDS)) if (r.mode === settings.mode && r.micDuringTts === settings.micDuringTts && r.voiceOut === settings.voiceOut) return k;
+    return null;
+  };
   const strategyOf = () => (settings.mode === 'short' && settings.micDuringTts === 'stop') ? 'A'
     : (settings.mode === 'continuous' && settings.micDuringTts === 'keep') ? 'B' : 'eigene';
   const stats = { sessions: 0, cmds: 0, miss: 0, ignored: 0, nospeech: 0, errors: 0, errorTypes: {}, watchdog: 0, stuck: 0,
@@ -544,12 +579,112 @@
     }
   }, 1000);
 
+  // ---------- Ansage als Tonaufnahme (Wörter aus einer Datei, mit der Windows-Stimme Hedda erzeugt) ----------
+  // Hintergrund: Die iPhone-Stimme schaltet das Mikrofon stumm (Pegeltest 13.12.2026), Web-Audio-Wiedergabe nicht.
+  let actx = null, sprite = null, spriteMap = null, spriteReady = null, curSources = [];
+  const spriteRaw = fetch('ansage.wav').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); });
+  const spriteMapP = fetch('ansage.json').then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  spriteRaw.catch(() => {}); spriteMapP.catch(() => {});
+  function ensureAudio() { // nur innerhalb eines Tippens aufrufen
+    if (settings.voiceOut !== 'clip') return;
+    if (!actx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      const c = new AC();
+      actx = c;
+      c.onstatechange = () => log(`Audio-Kontext: ${c.state} · Audio-Sitzung ${asType()}`, c.state === 'running' ? 'dim' : 'warn');
+      spriteReady = Promise.all([spriteRaw, spriteMapP]).then(async ([ab, map]) => {
+        const b = await c.decodeAudioData(ab.slice(0));
+        spriteMap = map; sprite = b;
+        log(`Tonaufnahmen bereit: ${Object.keys(map).length} Wörter`, 'dim');
+      });
+      spriteReady.catch((e) => log('Tonaufnahmen nicht geladen: ' + (e.message || e), 'err'));
+    }
+    if (actx.state !== 'running') actx.resume().catch(() => {});
+  }
+  function stopClips() {
+    const s = curSources; curSources = [];
+    s.forEach((x) => { x.onended = null; try { x.stop(); } catch (e) { /* egal */ } });
+  }
+  function tokenize(text) {
+    const words = text.toLowerCase().replace(/[.:!?]/g, ' . ').replace(/,/g, ' , ').replace(/[„“"']/g, ' ').split(/\s+/).filter(Boolean);
+    const out = [], missing = [];
+    let i = 0;
+    while (i < words.length) {
+      const w = words[i];
+      if (w === '.' || w === ',') { out.push(w); i++; continue; }
+      let n = Math.min(8, words.length - i), hit = 0;
+      for (; n >= 1; n--) {
+        const seg = words.slice(i, i + n);
+        if (seg.includes('.') || seg.includes(',')) continue;
+        if (spriteMap[seg.join(' ')]) { out.push(seg.join(' ')); hit = n; break; }
+      }
+      if (hit) { i += hit; continue; }
+      if (/^\d+$/.test(w)) { for (const d of w) out.push(d); i++; continue; }
+      missing.push(w); i++;
+    }
+    return { out, missing };
+  }
+  function sayClip(text, token) {
+    if (token !== speakToken) return;
+    if (!actx) { log('Tonaufnahme braucht zuerst ein Tippen – iPhone-Stimme stattdessen', 'warn'); return sayTts(text, token); }
+    if (!sprite) {
+      spriteReady.then(() => sayClip(text, token), () => { log('Tonaufnahmen fehlen – iPhone-Stimme stattdessen', 'warn'); sayTts(text, token); });
+      return;
+    }
+    const c = actx;
+    const t0 = performance.now();
+    let fallback = null;
+    stats.tts++;
+    const finish = (why) => {
+      if (token !== speakToken) return;
+      clearTimeout(fallback);
+      speakToken++;
+      speaking = false;
+      curSources = [];
+      echoUntil = performance.now() + (settings.micDuringTts === 'keep' ? settings.echoGuard : 0);
+      if (why === 'timeout') { stats.ttsTimeouts++; log('Tonaufnahme: Ende-Ereignis kam nicht (Timeout)', 'warn'); }
+      else log(`Ansage beendet nach ${Math.round(performance.now() - t0)} ms`, 'dim');
+      render();
+      scheduleRestart();
+    };
+    const go = () => {
+      if (token !== speakToken) return;
+      const { out, missing } = tokenize(text);
+      if (missing.length) log('Ohne Tonaufnahme übersprungen: ' + missing.join(', '), 'warn');
+      let at = c.currentTime + 0.03, prevWord = false;
+      const srcs = [];
+      for (const tok of out) {
+        if (tok === ',') { at += 0.16; prevWord = false; continue; }
+        if (tok === '.') { at += 0.3; prevWord = false; continue; }
+        if (prevWord) at += 0.04;
+        const [off, dur] = spriteMap[tok];
+        const s = c.createBufferSource();
+        s.buffer = sprite;
+        s.connect(c.destination);
+        s.start(at, off, dur);
+        srcs.push(s);
+        at += dur; prevWord = true;
+      }
+      curSources = srcs;
+      const total = at - c.currentTime;
+      log(`Ansage startet als Tonaufnahme nach ${Math.round(performance.now() - t0)} ms · ${srcs.length} Wörter · ${total.toFixed(1)} s · Audio-Kontext ${c.state} · Audio-Sitzung ${asType()}`, 'dim');
+      if (!srcs.length) return finish('end');
+      srcs[srcs.length - 1].onended = () => finish('end');
+      fallback = setTimeout(() => finish('timeout'), total * 1000 + 2500);
+    };
+    if (c.state !== 'running') {
+      log(`Audio-Kontext ist ${c.state} – wird fortgesetzt`, 'warn');
+      fallback = setTimeout(() => finish('timeout'), 4000);
+      c.resume().then(() => { clearTimeout(fallback); go(); }, (e) => { log('Audio-Kontext fortsetzen fehlgeschlagen: ' + e.message, 'err'); finish('timeout'); });
+    } else go();
+  }
+
   // ---------- Sprachausgabe ----------
   let voices = [], voice = null, speakToken = 0;
   const HAS_TTS = 'speechSynthesis' in window;
   function speak(text) {
     $('#spoken').textContent = text;
-    if (!HAS_TTS) return;
+    if (settings.voiceOut !== 'clip' && !HAS_TTS) return;
     const token = ++speakToken;
     speaking = true;
     clearTimeout(restartTimer); restartTimer = null;
@@ -582,6 +717,13 @@
   }
   function sayNow(text, token) {
     if (token !== speakToken) return;
+    stopClips();
+    if (settings.voiceOut === 'clip') return sayClip(text, token);
+    return sayTts(text, token);
+  }
+  function sayTts(text, token) {
+    if (token !== speakToken) return;
+    if (!HAS_TTS) return;
     const s = window.speechSynthesis;
     if (s.speaking || s.pending) { log('Vorherige Ansage läuft noch – cancel()', 'dim'); s.cancel(); }
     if (s.paused) { log('Sprachausgabe war pausiert – resume()', 'dim'); s.resume(); }
@@ -683,10 +825,11 @@
       return;
     }
     micOn = true; needsTap = false; paused = false; errStreak = 0;
-    log(`Mikrofon an · Strategie ${strategyOf()} · Mikrofon während Ansage ${settings.micDuringTts === 'keep' ? 'an' : 'aus'} · ${settings.lang} · ${settings.mode === 'short' ? 'kurze Sitzungen' : 'dauerhaft'} · Schnellreaktion ${settings.fast ? 'an' : 'aus'} · beenden mit ${settings.stopMode}() · Audio-Sitzung ${settings.audioSession}`, 'dim');
+    log(`Mikrofon an · Runde ${currentRound() || 'eigene'} · Ansage-Art ${settings.voiceOut === 'clip' ? 'Tonaufnahme' : 'iPhone-Stimme'} · Strategie ${strategyOf()} · Mikrofon während Ansage ${settings.micDuringTts === 'keep' ? 'an' : 'aus'} · ${settings.lang} · ${settings.mode === 'short' ? 'kurze Sitzungen' : 'dauerhaft'} · Schnellreaktion ${settings.fast ? 'an' : 'aus'} · beenden mit ${settings.stopMode}() · Audio-Sitzung ${settings.audioSession}`, 'dim');
     applyAudioSession();
-    // Sprachausgabe auf dem iPhone innerhalb des Tippens freischalten
-    if (HAS_TTS) {
+    ensureAudio();
+    // iPhone-Stimme innerhalb des Tippens freischalten (bei Tonaufnahmen nicht nötig)
+    if (HAS_TTS && settings.voiceOut !== 'clip') {
       const u = new SpeechSynthesisUtterance(' ');
       u.volume = 0;
       u.onend = () => log('Freischalt-Ansage beendet', 'dim');
@@ -703,7 +846,8 @@
     clearTimeout(restartTimer); restartTimer = null;
     recEndWaiters = [];
     if (rec) { try { rec.abort(); } catch (e) { /* egal */ } rec = null; listening = false; }
-    if (HAS_TTS) speechSynthesis.cancel();
+    if (HAS_TTS && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
+    stopClips();
     speakToken++; speaking = false;
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     log('Mikrofon aus', 'dim');
@@ -744,6 +888,9 @@
     $('#s-cmds').textContent = stats.cmds;
     $('#s-miss').textContent = stats.miss;
     $('#s-err').textContent = stats.errors + stats.ttsErrors;
+    const rd = currentRound();
+    document.querySelectorAll('[data-round]').forEach((b) => b.classList.toggle('primary', b.dataset.round === rd));
+    $('#rounddesc').textContent = rd ? ROUNDS[rd].desc : `Eigene Einstellung: Strategie ${strategyOf()}, Ansage als ${settings.voiceOut === 'clip' ? 'Tonaufnahme' : 'iPhone-Stimme'}.`;
   }
   const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
   function renderCaps() {
@@ -785,7 +932,7 @@
       `Strick-Sprachtest ${VERSION} · ${new Date().toLocaleString('de-CH')}`,
       `Gerät: ${navigator.userAgent}`,
       `Home-Bildschirm-App: ${isStandalone() ? 'ja' : 'nein'} · Audio-Sitzung steuerbar: ${HAS_AS ? 'ja' : 'nein'}`,
-      `Einstellungen: Strategie ${strategyOf()} · Mikrofon während Ansage ${settings.micDuringTts === 'keep' ? 'an' : 'aus'} · danach ignorieren ${settings.echoGuard} ms · Sprache ${settings.lang} · Stimme ${voice ? voice.name + ' (' + voice.lang + ')' : 'Standard'} · Tempo ${settings.rate} · X ${settings.x} · Modus ${settings.mode === 'short' ? 'kurze Sitzungen' : 'dauerhaft'} · Schnellreaktion ${settings.fast ? 'an' : 'aus'} · beenden mit ${settings.stopMode}() · Wartezeit vor Ansage ${settings.preDelay} ms · Pause nach Ansage ${settings.gap} ms · Audio-Sitzung ${settings.audioSession}`,
+      `Einstellungen: Runde ${currentRound() || 'eigene'} · Ansage-Art ${settings.voiceOut === 'clip' ? 'Tonaufnahme' : 'iPhone-Stimme'} · Strategie ${strategyOf()} · Mikrofon während Ansage ${settings.micDuringTts === 'keep' ? 'an' : 'aus'} · danach ignorieren ${settings.echoGuard} ms · Sprache ${settings.lang} · Stimme ${voice ? voice.name + ' (' + voice.lang + ')' : 'Standard'} · Tempo ${settings.rate} · X ${settings.x} · Modus ${settings.mode === 'short' ? 'kurze Sitzungen' : 'dauerhaft'} · Schnellreaktion ${settings.fast ? 'an' : 'aus'} · beenden mit ${settings.stopMode}() · Wartezeit vor Ansage ${settings.preDelay} ms · Pause nach Ansage ${settings.gap} ms · Audio-Sitzung ${settings.audioSession}`,
       `Statistik: ${JSON.stringify(stats)}`,
       '',
       ...LOG.map((e) => `${e.ts} ${e.msg}`)
@@ -812,7 +959,8 @@
   function bindSettings() {
     const lang = $('#set-lang'), rate = $('#set-rate'), x = $('#set-x'), mode = $('#set-mode'), fast = $('#set-fast'),
       gap = $('#set-gap'), pre = $('#set-predelay'), stop = $('#set-stop'), audio = $('#set-audio'),
-      strat = $('#set-strategy'), micdur = $('#set-micdur'), echo = $('#set-echo');
+      strat = $('#set-strategy'), micdur = $('#set-micdur'), echo = $('#set-echo'), vout = $('#set-voiceout');
+    vout.value = settings.voiceOut;
     lang.value = settings.lang; rate.value = settings.rate; x.value = settings.x; mode.value = settings.mode;
     fast.checked = settings.fast; gap.value = settings.gap; pre.value = settings.preDelay; stop.value = settings.stopMode;
     audio.value = settings.audioSession; micdur.value = settings.micDuringTts; echo.value = settings.echoGuard;
@@ -833,8 +981,15 @@
       else if (strat.value === 'B') { settings.mode = 'continuous'; settings.micDuringTts = 'keep'; }
       else return;
       mode.value = settings.mode; micdur.value = settings.micDuringTts;
-      persist(); log('Strategie ' + strat.value, 'dim'); restartRec();
+      persist(); log('Strategie ' + strat.value, 'dim'); restartRec(); render();
     });
+    vout.addEventListener('change', () => { settings.voiceOut = vout.value; persist(); log('Ansage-Art: ' + vout.options[vout.selectedIndex].text, 'dim'); restartRec(); render(); });
+    document.querySelectorAll('[data-round]').forEach((b) => b.addEventListener('click', () => {
+      const r = ROUNDS[b.dataset.round];
+      settings.mode = r.mode; settings.micDuringTts = r.micDuringTts; settings.voiceOut = r.voiceOut;
+      mode.value = settings.mode; micdur.value = settings.micDuringTts; vout.value = settings.voiceOut; syncStrategy();
+      persist(); log(`Runde ${b.dataset.round} gewählt`, 'dim'); restartRec(); render();
+    }));
     micdur.addEventListener('change', () => { settings.micDuringTts = micdur.value; persist(); syncStrategy(); log('Mikrofon während Ansage: ' + micdur.options[micdur.selectedIndex].text, 'dim'); restartRec(); });
     echo.addEventListener('input', () => { settings.echoGuard = Number(echo.value); labels(); persist(); });
     lang.addEventListener('change', () => { settings.lang = lang.value; persist(); log('Sprache: ' + settings.lang, 'dim'); restartRec(); });
@@ -863,11 +1018,16 @@
   $('#tapresume').addEventListener('click', () => { needsTap = false; errStreak = 0; log('Tippen: Erkennung neu gestartet', 'dim'); startRec(); render(); });
   $('#ttstest').addEventListener('click', () => {
     log('Tontest (Mikrofon ' + (micOn ? 'an' : 'aus') + ')', 'dim');
+    ensureAudio();
     speak('Tontest. Wenn du das hörst, funktioniert die Sprachausgabe.');
   });
   document.querySelectorAll('[data-cmd]').forEach((b) => {
-    b.addEventListener('click', () => handleCommand({ type: b.dataset.cmd, label: LABELS[b.dataset.cmd] }, 'tap'));
+    b.addEventListener('click', () => { ensureAudio(); handleCommand({ type: b.dataset.cmd, label: LABELS[b.dataset.cmd] }, 'tap'); });
   });
+  document.querySelectorAll('[data-rate]').forEach((b) => b.addEventListener('click', () => {
+    log(`Bewertung: Ansagen ${b.dataset.rate} verstanden · Runde ${currentRound() || 'eigene'} · ${settings.voiceOut === 'clip' ? 'Tonaufnahme' : 'iPhone-Stimme'}`, 'ok');
+    toast('Notiert: ' + b.dataset.rate);
+  }));
   $('#copylog').addEventListener('click', copyLog);
   $('#clearlog').addEventListener('click', () => { LOG.length = 0; $('#log').innerHTML = ''; $('#logfallback').hidden = true; });
   // Tastatur und Bluetooth-Fernbedienungen (Seitenwender senden meist Pfeiltasten oder Bild auf/ab)
@@ -880,6 +1040,7 @@
     else if (e.key === 'r' || e.key === 'R') type = 'again';
     if (!type) return;
     e.preventDefault();
+    ensureAudio();
     handleCommand({ type, label: LABELS[type] + ` (${e.key === ' ' ? 'Leertaste' : e.key})` }, 'key');
   });
 
