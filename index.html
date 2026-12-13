@@ -16,14 +16,14 @@
     --bg: #f7f3ee; --surface: #ffffff; --text: #2b2420; --muted: #6f655d; --border: #e4dcd2;
     --accent: #a8462f; --accent-text: #ffffff;
     --ok: #2f7a4b; --ok-soft: #e1f1e6; --warn: #8a5800; --warn-soft: #fbefd8; --err: #b3261e; --err-soft: #fbe3e1;
-    --chip: #efe8df;
+    --chip: #efe8df; --accent-soft: #f6e3da;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #1b1714; --surface: #26201c; --text: #f1ebe4; --muted: #b2a79c; --border: #3a322c;
       --accent: #e07a5f; --accent-text: #1b1714;
       --ok: #6cc08b; --ok-soft: #1f3327; --warn: #e0a84a; --warn-soft: #3a2d17; --err: #f28b82; --err-soft: #3b201e;
-      --chip: #332b26;
+      --chip: #332b26; --accent-soft: #43271e;
     }
   }
   * { box-sizing: border-box; }
@@ -163,6 +163,45 @@
   #meldung.err { background: var(--err); color: #fff; }
   #updatebox { display: none; max-width: 960px; margin: 0 auto 12px; }
   #updatebox.show { display: flex; }
+
+  /* Teil-Kacheln: Stricken-Knopf neben der Position */
+  .instrow { display: flex; gap: 8px; align-items: stretch; }
+  .instrow .inst { flex: 1; min-width: 0; }
+  .strickbtn { min-height: 58px; }
+
+  /* Strick-Modus */
+  .sm-pos { font-size: 15px; font-weight: 650; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .sm-text { font-size: 21px; font-weight: 650; line-height: 1.35; min-height: 2.7em; }
+  .sm-text.spricht { color: var(--accent); }
+  .sm-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .sm-btns .btn { min-height: 78px; font-size: 18px; padding: 0 6px; }
+  .sm-btns .sm-weiter { grid-column: 1 / -1; min-height: 116px; font-size: 30px; }
+  .sm-mic { min-height: 54px; font-size: 16px; }
+  .sm-mic.an { background: var(--ok-soft); color: var(--ok); }
+  .sm-mic.pause, .sm-mic.tipp { background: var(--warn-soft); color: var(--warn); }
+  .chart {
+    display: grid; grid-template-columns: 26px repeat(var(--b), minmax(0, 1fr)) 26px; gap: 1px;
+    background: var(--border); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; user-select: none; -webkit-user-select: none;
+  }
+  .chart > * {
+    background: var(--surface); color: var(--text); min-width: 0; aspect-ratio: 1; display: flex; align-items: center; justify-content: center;
+    font-size: clamp(10px, 3vw, 15px); line-height: 1;
+  }
+  .chart .breit, .chart .rn { aspect-ratio: auto; }
+  .chart .rn { appearance: none; -webkit-appearance: none; border: 0; padding: 0; font: inherit; font-size: 11px; font-weight: 650; color: var(--muted); cursor: pointer; }
+  .chart .rn.ber { font-weight: 400; font-style: italic; opacity: .7; }
+  .chart .zl.ber { color: var(--muted); }
+  .chart .leer { background: var(--chip); }
+  .chart .akt { background: var(--accent-soft); }
+  .chart .zl.fertig { opacity: .35; }
+  .chart .zl.jetzt { background: var(--accent); color: var(--accent-text); }
+  .chart svg { width: 100%; height: 72%; }
+  .legende { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 14px; align-items: center; }
+  .legende .sy { width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 15px; justify-self: center; }
+  .legende .sy.breit { width: 64px; }
+  .legende .sy svg { width: 100%; height: 70%; }
+  details.card > summary { font-weight: 700; cursor: pointer; }
+  .sm-log { max-height: 280px; overflow: auto; margin: 0; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -175,7 +214,7 @@
 <div id="meldung" role="status" aria-live="polite"></div>
 
 <script type="module">
-const VERSION = 'g2';
+const VERSION = 's1';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -246,6 +285,7 @@ function normTeil(t) {
     reihenGesamt: zahl(t.reihenGesamt, 1, 99999, null),
     x: zahl(t.x, 1, 99, STANDARD_X),
     nadeln: txt(t.nadeln),
+    muster: MUSTER[t.muster] ? t.muster : null,
     stand: istObj(t.stand) ? t.stand : {}
   };
 }
@@ -289,7 +329,8 @@ function instanzen(t) {
 function anteil(t, st) {
   if (st.status === 'fertig') return 1;
   if (st.status === 'offen') return 0;
-  return t.reihenGesamt ? Math.min(1, (st.reihe - 1) / t.reihenGesamt) : null;
+  const tot = reihenTotal(t);
+  return tot ? Math.min(1, (st.reihe - 1) / tot) : null;
 }
 function fortschritt(p) {
   let sum = 0, n = 0, unbekannt = 0, fertig = 0;
@@ -313,10 +354,199 @@ function zuletztGestrickt(p) {
 function wo(t, st) {
   if (st.status === 'fertig') return '';
   if (st.status === 'offen' && st.reihe === 1 && !st.masche) return 'Noch nicht begonnen';
+  const tot = reihenTotal(t);
+  if (tot && st.reihe > tot) return 'Ende der Strickschrift';
   let s = `${reiheWort(t)} ${st.reihe}`;
-  if (t.reihenGesamt) s += ` von ${t.reihenGesamt}`;
+  if (tot) s += ` von ${tot}`;
   if (st.masche) s += ` · ${st.masche} M gestrickt`;
   return s;
+}
+
+// ---------- Strickschrift ----------
+// Zeichen, wie sie in der Strickschrift stehen (Ansicht von vorne).
+//   w    = Maschen, die von der linken Nadel verbraucht werden (zählt für die Ansagegrösse X)
+//   b    = Kästchen in der Strickschrift = Maschen, die danach auf der rechten Nadel liegen
+//   bild = wie die entstandenen Maschen von vorne aussehen (daraus werden nicht gezeichnete Rückreihen berechnet)
+//   rr   = was in einer Rückreihe zu tun ist (flach gestrickt, die Reihe wird von links nach rechts gelesen)
+//   zus  = gleiche Zeichen nacheinander zusammenfassen ("3 rechts")
+const ZEICHEN = {
+  re:    { w: 1, b: 1, bild: ['re'], rr: 'li',    zus: true, sym: '',  erkl: 'rechte Masche, in Rückreihen links', sag: n => `${n} rechts` },
+  li:    { w: 1, b: 1, bild: ['li'], rr: 're',    zus: true, sym: '•', erkl: 'linke Masche, in Rückreihen rechts', sag: n => `${n} links` },
+  rv:    { w: 1, b: 1, bild: ['rv'], rr: 'lv',    zus: true, sym: 'Q', erkl: 'rechts verschränkt, in Rückreihen links verschränkt', sag: n => `${n} rechts verschränkt` },
+  lv:    { w: 1, b: 1, bild: ['lv'], rr: 'rv',    zus: true, sym: 'q', erkl: 'links verschränkt, in Rückreihen rechts verschränkt', sag: n => `${n} links verschränkt` },
+  RM:    { w: 1, b: 1, bild: ['RM'], rr: 'RM',    zus: true, sym: 'R', erkl: 'Randmasche', sag: n => (n === 1 ? 'Randmasche' : `${n} Randmaschen`) },
+  U:     { w: 0, b: 1, bild: ['re'], rr: 'U',     zus: true, sym: '○', erkl: 'Umschlag, in der nächsten Reihe wie eine normale Masche stricken', sag: n => (n === 1 ? 'ein Umschlag' : `${n} Umschläge`) },
+  k2tog: { w: 2, b: 1, bild: ['re'], rr: 'p2tog', zus: true, sym: '╱', erkl: '2 Maschen rechts zusammenstricken', sag: n => (n === 1 ? '2 rechts zusammen' : `${n}-mal 2 rechts zusammen`) },
+  ssk:   { w: 2, b: 1, bild: ['re'], rr: 'ssp',   zus: true, sym: '╲', erkl: '2 Maschen rechts überzogen zusammenstricken: 1 Masche abheben, 1 rechts, die abgehobene darüberziehen', sag: n => (n === 1 ? '2 überzogen zusammen' : `${n}-mal 2 überzogen zusammen`) },
+  p2tog: { w: 2, b: 1, bild: ['re'], rr: 'k2tog', zus: true, sym: '╱', erkl: '2 Maschen links zusammenstricken', sag: n => (n === 1 ? '2 links zusammen' : `${n}-mal 2 links zusammen`) },
+  ssp:   { w: 2, b: 1, bild: ['re'], rr: 'ssk',   zus: true, sym: '╲', erkl: '2 Maschen links verschränkt zusammenstricken', sag: n => (n === 1 ? '2 links verschränkt zusammen' : `${n}-mal 2 links verschränkt zusammen`) },
+  C6R:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6R', zus: false, sym: 'zopf-r', erkl: 'Zopf nach rechts: 3 Maschen auf eine Hilfsnadel hinter die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach rechts verkreuzen' },
+  C6L:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6L', zus: false, sym: 'zopf-l', erkl: 'Zopf nach links: 3 Maschen auf eine Hilfsnadel vor die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach links verkreuzen' },
+  x:     { w: 0, b: 1, bild: ['x'], rr: 'x', leer: true, sym: '', erkl: 'keine Masche, überspringen' }
+};
+// Eingebaute Strickschriften. Nur frei Erfundenes: Der Code ist öffentlich, echte Anleitungen sind urheberrechtlich geschützt.
+// Zeilen von links nach rechts, wie gezeichnet; "li*2" = 2 Kästchen. Reihe 1 ist eine Hinreihe.
+const MUSTER = {
+  test1: {
+    name: 'Test-Strickschrift (erfunden)',
+    breite: 16, reihen: 12, nurHinreihen: true,
+    zeilen: {
+      1: 'RM li*2 rv*2 li*2 rv*2 li*2 rv*2 li*2 RM',
+      3: 'RM li*2 rv*2 li*2 rv*2 li*2 rv*2 li*2 RM',
+      5: 'RM li*2 re*6 li*2 re U ssk re RM',
+      7: 'RM li*2 C6R li*2 re k2tog U re RM',
+      9: 'RM li*2 re*6 li*2 re U ssk re RM',
+      11: 'RM li*2 C6R li*2 re k2tog U re RM'
+    },
+    abschnitte: [{ ab: 1, name: 'Bündchen', nadel: '3,5 mm' }, { ab: 5, name: 'Zopfmuster', nadel: '4 mm' }]
+  }
+};
+function reihenTotal(t) {
+  return t.reihenGesamt || (MUSTER[t.muster] ? MUSTER[t.muster].reihen : null);
+}
+
+const schriftCache = new Map();
+function schriftZeilen(id) {
+  if (schriftCache.has(id)) return schriftCache.get(id);
+  const m = MUSTER[id];
+  if (!m) throw new Error('Unbekannte Strickschrift');
+  const lies = (spec, r) => {
+    const felder = [];
+    let c = 0;
+    for (const tok of spec.trim().split(/\s+/)) {
+      const [k, n] = tok.split('*');
+      if (!ZEICHEN[k]) throw new Error(`Reihe ${r}: unbekanntes Zeichen ${k}`);
+      for (let i = 0; i < (n ? Number(n) : 1); i++) { felder.push({ z: k, c, b: ZEICHEN[k].b }); c += ZEICHEN[k].b; }
+    }
+    if (c !== m.breite) throw new Error(`Reihe ${r} hat ${c} statt ${m.breite} Kästchen`);
+    return felder;
+  };
+  const zeilen = [null];
+  for (let r = 1; r <= m.reihen; r++) {
+    if (m.zeilen[r]) zeilen.push({ felder: lies(m.zeilen[r], r), berechnet: false });
+    else if (m.nurHinreihen && r % 2 === 0) {
+      // Nicht gezeichnete Reihe: Maschen stricken, wie sie erscheinen. Berechnet aus dem Ergebnis der Reihe davor.
+      const felder = [];
+      for (const f of zeilen[r - 1].felder) ZEICHEN[f.z].bild.forEach((z, j) => felder.push({ z, c: f.c + j, b: 1 }));
+      zeilen.push({ felder, berechnet: true });
+    } else throw new Error(`Reihe ${r} fehlt in der Strickschrift`);
+  }
+  const out = { m, zeilen };
+  schriftCache.set(id, out);
+  return out;
+}
+
+// Strickplan eines Teils: jede Reihe in Strickreihenfolge, aufgeteilt in Ansage-Schritte (Variante A).
+const planCache = new Map();
+function strickPlan(t) {
+  const key = `${t.muster}|${t.art}|${t.x}`;
+  if (planCache.has(key)) return planCache.get(key);
+  const sch = schriftZeilen(t.muster);
+  const pl = { key, sch, R: sch.m.reihen, art: t.art, x: t.x, reihen: [null] };
+  for (let r = 1; r <= pl.R; r++) {
+    const rueck = t.art !== 'rund' && r % 2 === 0;
+    const felder = sch.zeilen[r].felder.filter(f => !ZEICHEN[f.z].leer);
+    // Hinreihen und Runden von rechts nach links, Rückreihen von links nach rechts
+    const e = (rueck ? felder : felder.slice().reverse()).map(f => {
+      const a = rueck ? ZEICHEN[f.z].rr : f.z;
+      return { a, w: ZEICHEN[a].w, out: f.b, c: f.c };
+    });
+    const vor = [0]; // vor[i] = Maschen auf der rechten Nadel vor Einheit i
+    for (const u of e) vor.push(vor[vor.length - 1] + u.out);
+    // Variante A: X zählt Maschen, Zeichen über mehrere Maschen werden nie geteilt, ein Schritt endet am Reihenende
+    const schritte = [];
+    for (let i = 0; i < e.length;) {
+      let used = 0, j = i;
+      while (j < e.length && !(used + e[j].w > t.x && j > i)) { used += e[j].w; j++; }
+      schritte.push({ r, a: i, e: j });
+      i = j;
+    }
+    pl.reihen.push({ r, rueck, e, vor, total: vor[e.length], schritte });
+  }
+  planCache.set(key, pl);
+  return pl;
+}
+// Position P = { r: Reihe, k: Einheit, an der der nächste Schritt beginnt }. r = R + 1 heisst: Strickschrift fertig.
+function posAusStand(pl, st) {
+  const r = Math.min(Math.max(1, st.reihe), pl.R + 1);
+  if (r > pl.R) return { r, k: 0 };
+  const rm = pl.reihen[r];
+  if (st.masche >= rm.total) return { r: r + 1, k: 0 };
+  let k = 0;
+  for (const s of rm.schritte) if (rm.vor[s.a] <= st.masche) k = s.a;
+  return { r, k, gerundet: rm.vor[k] !== st.masche };
+}
+const schrittAb = (pl, P) => (P.r <= pl.R ? pl.reihen[P.r].schritte.find(s => s.a === P.k) || null : null);
+const nachSchritt = (pl, s) => (s.e >= pl.reihen[s.r].e.length ? { r: s.r + 1, k: 0 } : { r: s.r, k: s.e });
+function schrittVor(pl, P) {
+  if (P.k > 0) return pl.reihen[P.r].schritte.find(s => s.e === P.k) || null;
+  if (P.r > 1) { const sch = pl.reihen[P.r - 1].schritte; return sch[sch.length - 1] || null; }
+  return null;
+}
+function abschnittBei(pl, r) {
+  let a = null;
+  for (const x of pl.sch.m.abschnitte || []) if (x.ab <= r) a = x;
+  return a;
+}
+
+// ---------- Ansage-Texte ----------
+// Jede Ansage besteht aus ganzen Sätzen. Für jeden Satz liegt eine Tonaufnahme von Ingrid auf dem Gerät.
+const reiheOderRunde = pl => (pl.art === 'rund' ? 'Runde' : 'Reihe');
+const kopfSatz = (pl, r) => (pl.art === 'rund' ? `Runde ${r}.` : `Reihe ${r}, ${r % 2 ? 'Hinreihe' : 'Rückreihe'}.`);
+function rumpfSatz(pl, s) {
+  const rm = pl.reihen[s.r], teile = [];
+  for (let i = s.a; i < s.e;) {
+    const a = rm.e[i].a;
+    let n = 1;
+    if (ZEICHEN[a].zus) while (i + n < s.e && rm.e[i + n].a === a) n++;
+    teile.push(ZEICHEN[a].sag(n));
+    i += n;
+  }
+  const t = teile.join(', ');
+  return t.charAt(0).toUpperCase() + t.slice(1) + '.';
+}
+const mmText = s => s.replace(/(\d)\s*mm\b/g, '$1 Millimeter');
+function abschnittSatz(pl, r) {
+  const ab = pl.sch.m.abschnitte || [];
+  const i = ab.findIndex(x => x.ab === r);
+  if (i <= 0) return null;
+  const alt = ab[i - 1], neu = ab[i];
+  return `${alt.name} fertig. Weiter mit ${neu.name}` + (neu.nadel && neu.nadel !== alt.nadel ? `, wechsle auf Nadel ${mmText(neu.nadel)}` : '') + '.';
+}
+function woSatz(pl, s) {
+  const rm = pl.reihen[s.r], a = rm.vor[s.a] + 1, b = rm.vor[s.e];
+  return a === b ? `Masche ${a} von ${rm.total}.` : `Masche ${a} bis ${b} von ${rm.total}.`;
+}
+const abSatz = (rm, k) => `Weiter ab Masche ${rm.vor[k] + 1} von ${rm.total}.`;
+function schrittSaetze(pl, s, kopf, abschnitt) {
+  const out = [];
+  if (abschnitt && s.a === 0) { const a = abschnittSatz(pl, s.r); if (a) out.push(a); }
+  if (kopf || s.a === 0) out.push(kopfSatz(pl, s.r));
+  out.push(rumpfSatz(pl, s));
+  if (s.e === pl.reihen[s.r].e.length) out.push(`${reiheOderRunde(pl)}nende.`);
+  return out;
+}
+function festeSaetze(pl) {
+  const W = reiheOderRunde(pl);
+  return ['Ende der Strickschrift.', 'Noch nichts angesagt.', 'Sag Weiter.', 'Anfang der Strickschrift.', 'Zurück.',
+    `Diese ${W} gibt es nicht.`, `Die Strickschrift hat ${pl.R} ${W}n.`, 'Pause. Sag Start, um weiterzumachen.', `${W}nende.`, `${W}nanfang.`];
+}
+// Ansage-Prüfung: alle Sätze, die beim Stricken dieses Teils vorkommen können.
+function alleSaetze(pl, t, nr) {
+  const set = new Set(festeSaetze(pl));
+  set.add(`${teilName(t, nr)}.`);
+  for (let r = 1; r <= pl.R; r++) {
+    const rm = pl.reihen[r];
+    set.add(kopfSatz(pl, r));
+    const a = abschnittSatz(pl, r);
+    if (a) set.add(a);
+    for (const s of rm.schritte) {
+      set.add(rumpfSatz(pl, s));
+      set.add(woSatz(pl, s));
+      if (s.a > 0) set.add(abSatz(rm, s.a));
+    }
+  }
+  return [...set];
 }
 
 // ---------- Speichern ----------
@@ -421,7 +651,8 @@ async function start() {
 
 // ---------- Anzeige ----------
 function route() {
-  const [a, b] = location.hash.replace(/^#\/?/, '').split('/');
+  const [a, b, c, d] = location.hash.replace(/^#\/?/, '').split('/');
+  if (a === 's' && b && c && (d === 's1' || d === 's2')) return { seite: 'stricken', pid: decodeURIComponent(b), tid: decodeURIComponent(c), s: d };
   if (a === 'p' && b) return { seite: 'projekt', pid: decodeURIComponent(b) };
   if (a === 'einstellungen') return { seite: 'einstellungen' };
   return { seite: 'start' };
@@ -502,12 +733,12 @@ function htmlProjekt(pid) {
     h += `<article class="part"><div class="head"><b>${esc(t.name)}</b><span class="tag">${t.art === 'rund' ? 'rund' : 'flach'}</span>${t.anzahl === 2 ? '<span class="tag">2×</span>' : ''}</div>`;
     for (const i of instanzen(t)) {
       const a = anteil(t, i.stand);
-      h += `<button class="inst" data-act="position" data-pid="${esc(pid)}" data-tid="${esc(tid)}" data-s="${i.key}" aria-label="${esc(`${teilName(t, i.nr)}: ${[STATUS[i.stand.status], wo(t, i.stand)].filter(Boolean).join(', ')}. Position ändern`)}">
+      h += `<div class="instrow"><button class="inst" data-act="position" data-pid="${esc(pid)}" data-tid="${esc(tid)}" data-s="${i.key}" aria-label="${esc(`${teilName(t, i.nr)}: ${[STATUS[i.stand.status], wo(t, i.stand)].filter(Boolean).join(', ')}. Position ändern`)}">
         <span class="line">${t.anzahl === 2 ? `<span class="nr">${i.nr}.</span>` : ''}<span class="status ${i.stand.status}">${STATUS[i.stand.status]}</span><span class="where">${esc(wo(t, i.stand))}</span></span>
         ${i.stand.status === 'arbeit' && a !== null ? `<span class="barrow"><span class="bar"><i style="width:${Math.round(a * 100)}%"></i></span><span>${Math.round(a * 100)} %</span></span>` : ''}
-      </button>`;
+      </button>${t.muster ? `<a class="btn small primary strickbtn" href="#/s/${encodeURIComponent(pid)}/${encodeURIComponent(tid)}/${i.key}" aria-label="${esc(teilName(t, i.nr))} stricken">Stricken</a>` : ''}</div>`;
     }
-    h += `<div class="meta"><span>Ansage: ${t.x} M</span>${t.nadeln ? `<span>Nadeln: ${esc(t.nadeln)}</span>` : ''}
+    h += `<div class="meta"><span>Ansage: ${t.x} M</span>${t.muster ? `<span>${esc(MUSTER[t.muster].name)}</span>` : ''}${t.nadeln ? `<span>Nadeln: ${esc(t.nadeln)}</span>` : ''}
       <button class="linkbtn" data-act="teil-bearbeiten" data-pid="${esc(pid)}" data-tid="${esc(tid)}">Bearbeiten</button></div></article>`;
   }
   h += `<button class="tile add part" data-act="teil-neu" data-pid="${esc(pid)}"><span>+</span>Teil hinzufügen</button></section>`;
@@ -540,6 +771,13 @@ function htmlEinstellungen() {
       <div class="actions"><button type="button" class="btn small danger" data-act="azure-loeschen" ${hatKey ? '' : 'disabled'}>Schlüssel löschen</button><span class="spacer"></span><button class="btn small primary">Speichern</button></div>
     </form></section>`;
 
+  if (ansageIndex === null) ladeAnsageIndex().then(() => { if (route().seite === 'einstellungen') render(); });
+  const anzahl = ansageIndex ? ansageIndex.size : null;
+  h += `<section class="card"><h2>Ansagen auf diesem Gerät</h2>
+    <p>${anzahl === null ? 'Wird gezählt …' : anzahl ? `${anzahl} Sätze von Ingrid gespeichert.` : 'Noch keine Sätze gespeichert.'}</p>
+    <p class="hint">Die Sätze für den Strick-Modus erzeugt jedes Gerät selbst und behält sie für sich. Löschen schadet nichts, sie lassen sich jederzeit neu erzeugen.</p>
+    <div><button class="btn small" data-act="ansagen-loeschen" ${anzahl ? '' : 'disabled'}>Alle löschen</button></div></section>`;
+
   h += `<section class="card"><h2>Testseiten</h2><div class="links">
     <a href="sprachtest/">Sprachtest</a><a href="pegeltest/">Pegeltest</a><a href="stimmen/">Stimmenvergleich</a><a href="ingrid/">Ingrid-Test</a>
   </div></section>`;
@@ -564,9 +802,12 @@ function htmlAnmelden() {
 
 function render() {
   const app = $('#app');
-  if (S.modus === 'anmelden') { app.innerHTML = htmlAnmelden(); bindAnmelden(); return; }
   const r = route();
-  if (r.seite === 'einstellungen') { app.innerHTML = htmlEinstellungen(); bindEinstellungen(); }
+  const smKey = r.seite === 'stricken' && S.modus !== 'anmelden' ? `${r.pid}/${r.tid}/${r.s}` : null;
+  if (SM.key && SM.key !== smKey) smBeenden();
+  if (S.modus === 'anmelden') { app.innerHTML = htmlAnmelden(); bindAnmelden(); return; }
+  if (smKey) { SM.key = smKey; app.innerHTML = htmlStricken(); bindStricken(); }
+  else if (r.seite === 'einstellungen') { app.innerHTML = htmlEinstellungen(); bindEinstellungen(); }
   else if (r.seite === 'projekt' && S.projekte[r.pid]) app.innerHTML = htmlProjekt(r.pid);
   else if (r.seite === 'projekt' && S.modus === 'start') app.innerHTML = `<main>${kopf('Strick-Assistent', '#/')}<p class="empty">Lädt …</p></main>`;
   else if (r.seite === 'projekt') app.innerHTML = `<main>${kopf('Nicht gefunden', '#/')}<p class="empty">Dieses Projekt gibt es nicht mehr.</p></main>`;
@@ -761,16 +1002,21 @@ function dlgTeil(pid, tid) {
     </div>
     <p class="hint">Reihen gesamt braucht es für den Fortschritt in Prozent, später kommt die Zahl aus der Strickschrift. X ist die Anzahl Maschen, die pro «Weiter» angesagt werden.</p>
     <label class="f">Nadeln<input type="text" name="nadeln" value="${esc(t.nadeln)}" maxlength="160" placeholder="z. B. Bündchen 3,5 mm, danach 4 mm Rundnadel 80 cm"></label>
+    <label class="f">Strickschrift<select name="muster"><option value="">Keine</option>${Object.entries(MUSTER).map(([id, m]) =>
+      `<option value="${id}" ${t.muster === id ? 'selected' : ''}>${esc(m.name)}, ${m.breite} M × ${m.reihen} R</option>`).join('')}</select></label>
+    <p class="hint">Mit einer Strickschrift gibt es den Strick-Modus mit Ansagen. Die Test-Strickschrift ist frei erfunden und zum Ausprobieren gedacht, eigene Strickschriften lassen sich später eingeben.</p>
     ${knoepfe(!neu)}`;
   oeffneDialog(inhalt, form => {
     const now = Date.now();
+    const muster = MUSTER[form.muster.value] ? form.muster.value : null;
     const werte = {
       name: form.name.value.trim(),
       art: form.art.value === 'rund' ? 'rund' : 'flach',
       anzahl: form.anzahl.value === '2' ? 2 : 1,
-      reihenGesamt: zahl(form.reihenGesamt.value, 1, 99999, null),
+      reihenGesamt: zahl(form.reihenGesamt.value, 1, 99999, null) || (muster ? MUSTER[muster].reihen : null),
       x: zahl(form.x.value, 1, 99, STANDARD_X),
-      nadeln: form.nadeln.value.trim()
+      nadeln: form.nadeln.value.trim(),
+      muster
     };
     if (neu) {
       aendern({ [`${pid}/teile/${neueId()}`]: ohneLeere({ ...werte, reihenfolge: now }), [`${pid}/geaendert`]: now });
@@ -851,6 +1097,684 @@ function dlgPosition(pid, tid, s) {
   });
 }
 
+// ---------- Strick-Modus: Zustand ----------
+const SM = {
+  key: null,            // 'pid/tid/s' der offenen Strick-Seite
+  mikro: false, rec: null, hoert: false, tippNoetig: false, pause: false,
+  spricht: false, echoBis: 0, token: 0, text: '',
+  letzter: null, letzterPlan: null, // zuletzt angesagter Schritt (nur in dieser Sitzung)
+  fehlerSerie: 0, sitzungen: 0, neustartTimer: null, letzteEnde: 0, wache: null, wach: false, protOffen: false,
+  log: [], stat: { befehle: 0, nichtErkannt: 0, ignoriert: 0, fehler: 0, ansagen: 0, fehlt: 0 }
+};
+function smLog(msg, cls = '') {
+  SM.log.push({ t: new Date().toLocaleTimeString('de-CH'), msg, cls });
+  if (SM.log.length > 400) SM.log.shift();
+  const el = $('#sm-log');
+  if (el) { el.textContent = smLogText(false); el.scrollTop = el.scrollHeight; }
+}
+function smLogText(mitKopf) {
+  const zeilen = SM.log.map(x => `${x.t} ${x.cls === 'err' ? '✖ ' : x.cls === 'warn' ? '! ' : ''}${x.msg}`);
+  if (!mitKopf) return zeilen.join('\n');
+  const s = SM.stat;
+  const home = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+  return [`Strick-Modus ${VERSION} · ${new Date().toLocaleString('de-CH')}`, navigator.userAgent,
+    `Spracherkennung ${SR ? 'vorhanden' : 'fehlt'} · Wake Lock ${'wakeLock' in navigator ? 'vorhanden' : 'fehlt'} · Home-Bildschirm ${home ? 'ja' : 'nein'}`,
+    `Befehle erkannt ${s.befehle} · nicht erkannt ${s.nichtErkannt} · ignoriert ${s.ignoriert} · Fehler ${s.fehler} · Sitzungen ${SM.sitzungen} · Ansagen ${s.ansagen} · fehlende Tonaufnahmen ${s.fehlt}`,
+    '', ...zeilen].join('\n');
+}
+
+// ---------- Strick-Modus: Tonaufnahmen auf diesem Gerät (IndexedDB) ----------
+// Jeder Satz wird einmal mit Ingrid erzeugt und als Rohton (16 bit, 24 kHz) gespeichert. Nie abgeglichen.
+const ANSAGE = { stimme: 'de-AT-IngridNeural', sprache: 'de-AT', tempo: '-10%', format: 'audio-24khz-48kbitrate-mono-mp3', sr: 24000 };
+const satzKey = text => `${ANSAGE.stimme}|${ANSAGE.tempo}|${text}`;
+let idbP = null;
+function idb() {
+  if (!idbP) idbP = new Promise((ok, fehler) => {
+    const req = indexedDB.open('strick-ansagen', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('saetze');
+    req.onsuccess = () => ok(req.result);
+    req.onerror = () => fehler(req.error);
+  });
+  return idbP;
+}
+async function idbTx(modus, f) {
+  const db = await idb();
+  return new Promise((ok, fehler) => {
+    const tx = db.transaction('saetze', modus);
+    const req = f(tx.objectStore('saetze'));
+    tx.oncomplete = () => ok(req ? req.result : undefined);
+    tx.onerror = () => fehler(tx.error);
+    tx.onabort = () => fehler(tx.error || new Error('abgebrochen'));
+  });
+}
+let ansageIndex = null; // Set der Satz-Schlüssel, die auf diesem Gerät liegen
+let indexLaedt = null;
+function ladeAnsageIndex() {
+  if (!indexLaedt) indexLaedt = idbTx('readonly', st => st.getAllKeys())
+    .then(keys => { ansageIndex = new Set(keys); })
+    .catch(e => { ansageIndex = new Set(); smLog('Gerätespeicher nicht lesbar: ' + (e && e.message), 'err'); });
+  return indexLaedt;
+}
+const pcmCache = new Map();
+async function ladePcm(text) {
+  const k = satzKey(text);
+  if (pcmCache.has(k)) return pcmCache.get(k);
+  const v = await idbTx('readonly', st => st.get(k));
+  if (!v) return null;
+  const f = new Float32Array(v.pcm.length);
+  for (let i = 0; i < f.length; i++) f[i] = v.pcm[i] / 32768;
+  const e = { sr: v.sr, f };
+  pcmCache.set(k, e);
+  return e;
+}
+async function ansagenLoeschen() {
+  if (!confirm('Alle gespeicherten Ansagen auf diesem Gerät löschen? Sie lassen sich jederzeit neu erzeugen.')) return;
+  try { await idbTx('readwrite', st => st.clear()); ansageIndex = new Set(); pcmCache.clear(); melde('Ansagen gelöscht.'); }
+  catch (e) { melde('Löschen hat nicht geklappt.', 'err'); }
+  render();
+}
+
+// ---------- Strick-Modus: Ansagen mit Azure erzeugen ----------
+// Mehrere Sätze pro Anfrage, getrennt durch 2 s Stille, danach an der Stille aufgeteilt.
+// Der Gratistarif erlaubt 20 Anfragen pro Minute; geht das Aufteilen schief, kommt jeder Satz einzeln.
+const PREP = { laeuft: false, fertig: 0, gesamt: 0, fehler: '', info: '' };
+let prepAbbruch = false;
+const azureZeiten = [];
+const warte = ms => new Promise(r => setTimeout(r, ms));
+const xml = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]));
+// Warten, aber "Abbrechen" sofort beachten
+async function warteAbbrechbar(ms) {
+  const bis = Date.now() + ms;
+  while (Date.now() < bis) {
+    if (prepAbbruch) { const e = new Error('abgebrochen'); e.abbruch = true; throw e; }
+    await warte(Math.min(400, bis - Date.now()));
+  }
+}
+async function azureDrossel() {
+  for (;;) {
+    const jetzt = Date.now();
+    while (azureZeiten.length && jetzt - azureZeiten[0] > 61000) azureZeiten.shift();
+    if (azureZeiten.length < 18) { azureZeiten.push(jetzt); PREP.info = ''; return; }
+    PREP.info = 'Kurze Pause: Der Gratistarif erlaubt 20 Anfragen pro Minute.';
+    render();
+    await warteAbbrechbar(61000 - (jetzt - azureZeiten[0]) + 200);
+  }
+}
+function stoppFehler(text) { const e = new Error(text); e.stopp = true; return e; }
+async function azureSynth(saetze) {
+  const az = LS.get(K_AZURE);
+  if (!az || !az.key) throw stoppFehler('Auf diesem Gerät ist kein Azure-Schlüssel gespeichert.');
+  const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${ANSAGE.sprache}"><voice name="${ANSAGE.stimme}"><prosody rate="${ANSAGE.tempo}">`
+    + saetze.map(xml).join('<break time="2000ms"/>') + '</prosody></voice></speak>';
+  for (let versuch = 0; ; versuch++) {
+    await azureDrossel();
+    let r;
+    try {
+      r = await fetch(`https://${az.region}.tts.speech.microsoft.com/cognitiveservices/v1`, {
+        method: 'POST',
+        headers: { 'Ocp-Apim-Subscription-Key': az.key, 'Content-Type': 'application/ssml+xml', 'X-Microsoft-OutputFormat': ANSAGE.format },
+        body: ssml
+      });
+    } catch (e) { throw stoppFehler('Keine Verbindung zum Azure-Sprachdienst. Internet prüfen und nochmals versuchen.'); }
+    if (r.ok) return r.arrayBuffer();
+    if (r.status === 401 || r.status === 403) throw stoppFehler(`Azure nimmt den Schlüssel nicht an (Fehler ${r.status}). Schlüssel und Region in den Einstellungen prüfen.`);
+    if ((r.status === 429 || r.status >= 500) && versuch < 4) {
+      PREP.info = `Azure ist ausgelastet (Fehler ${r.status}), neuer Versuch in 15 Sekunden.`;
+      render();
+      await warteAbbrechbar(15000);
+      continue;
+    }
+    throw stoppFehler(`Azure meldet Fehler ${r.status}.`);
+  }
+}
+function dekodieren(ab) {
+  const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  const ctx = new OAC(1, 1, ANSAGE.sr);
+  return new Promise((ok, fehler) => {
+    const p = ctx.decodeAudioData(ab, ok, fehler);
+    if (p && p.then) p.then(ok, fehler);
+  });
+}
+// Sprachstücke finden: Abschnitte mit Ton, getrennt durch mindestens 1 s Stille.
+function sprachStuecke(buf) {
+  const d = buf.getChannelData(0), fl = Math.max(1, Math.round(buf.sampleRate / 100));
+  const n = Math.floor(d.length / fl), rms = new Float32Array(n);
+  let max = 0;
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (let j = i * fl; j < (i + 1) * fl; j++) s += d[j] * d[j];
+    rms[i] = Math.sqrt(s / fl);
+    if (rms[i] > max) max = rms[i];
+  }
+  const schwelle = Math.max(0.002, max * 0.02);
+  const st = [];
+  let cur = null, still = 0;
+  for (let i = 0; i < n; i++) {
+    if (rms[i] > schwelle) { if (!cur) cur = { a: i, e: i }; else cur.e = i; still = 0; }
+    else if (cur && ++still >= 100) { st.push(cur); cur = null; still = 0; }
+  }
+  if (cur) st.push(cur);
+  return st.filter(s => s.e - s.a >= 5).map(s => ({ a: Math.max(0, (s.a - 3) * fl), e: Math.min(d.length, (s.e + 9) * fl) }));
+}
+function zuPcm(buf, a, e) {
+  const d = buf.getChannelData(0), p = new Int16Array(e - a);
+  for (let i = 0; i < p.length; i++) p[i] = Math.round(Math.max(-1, Math.min(1, d[a + i])) * 32767);
+  return p;
+}
+async function ansagenErzeugen(saetze) {
+  if (PREP.laeuft || !saetze.length) return;
+  Object.assign(PREP, { laeuft: true, fertig: 0, gesamt: saetze.length, fehler: '', info: '' });
+  prepAbbruch = false;
+  render();
+  const offen = saetze.slice(), einzeln = [];
+  const t0 = Date.now();
+  smLog(`Ansagen erzeugen: ${saetze.length} Sätze`);
+  try {
+    await ladeAnsageIndex();
+    while ((offen.length || einzeln.length) && !prepAbbruch) {
+      let paket;
+      if (einzeln.length) paket = [einzeln.shift()];
+      else {
+        paket = [];
+        let z = 0;
+        while (offen.length && paket.length < 12 && (!paket.length || z + offen[0].length < 900)) { z += offen[0].length; paket.push(offen.shift()); }
+      }
+      const buf = await dekodieren(await azureSynth(paket));
+      if (prepAbbruch) break;
+      let st = sprachStuecke(buf);
+      if (paket.length === 1 && st.length > 1) st = [{ a: st[0].a, e: st[st.length - 1].e }];
+      if (st.length === paket.length) {
+        const eintraege = paket.map((text, i) => ({ text, sr: buf.sampleRate, pcm: zuPcm(buf, st[i].a, st[i].e) }));
+        await idbTx('readwrite', st2 => { let last = null; for (const x of eintraege) last = st2.put({ sr: x.sr, pcm: x.pcm }, satzKey(x.text)); return last; });
+        for (const x of eintraege) ansageIndex.add(satzKey(x.text));
+        PREP.fertig += paket.length;
+      } else if (paket.length === 1) {
+        throw stoppFehler(`Für „${paket[0]}“ kam kein Ton zurück.`);
+      } else {
+        smLog(`Paket mit ${paket.length} Sätzen ergab ${st.length} Stücke, die Sätze kommen einzeln`, 'warn');
+        einzeln.push(...paket);
+      }
+      render();
+    }
+    smLog(prepAbbruch ? 'Erzeugen abgebrochen' : `Ansagen fertig nach ${Math.round((Date.now() - t0) / 1000)} s`);
+  } catch (e) {
+    if (e.abbruch) smLog('Erzeugen abgebrochen');
+    else {
+      PREP.fehler = e.stopp ? e.message : 'Das Erzeugen ist fehlgeschlagen: ' + (e.message || e);
+      smLog('Erzeugen: ' + PREP.fehler, 'err');
+    }
+  }
+  PREP.laeuft = false;
+  PREP.info = '';
+  render();
+}
+
+// ---------- Strick-Modus: Wiedergabe über Web Audio ----------
+// Nie über die iPhone-Stimme (speechSynthesis): Die schaltet das Mikrofon stumm (Pegeltest, 13.12.2026).
+let actx = null, quellen = [];
+function audioEntsperren() { // nur innerhalb eines Tippens aufrufen
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC) return;
+  if (!actx) {
+    actx = new AC();
+    actx.onstatechange = () => smLog('Audio-Kontext: ' + actx.state, actx.state === 'running' ? '' : 'warn');
+  }
+  if (actx.state !== 'running') actx.resume().catch(() => {});
+}
+function stoppeTon() {
+  const q = quellen;
+  quellen = [];
+  q.forEach(s => { s.onended = null; try { s.stop(); } catch (e) {} });
+}
+async function sage(saetze) {
+  SM.text = saetze.join(' ');
+  const token = ++SM.token;
+  stoppeTon();
+  if (!actx) { SM.spricht = false; smAnzeige(); smLog('Ton erst nach einem Tippen möglich', 'warn'); return; }
+  SM.spricht = true;
+  smAnzeige();
+  let notfall = null;
+  const fertig = () => {
+    if (token !== SM.token) return;
+    clearTimeout(notfall);
+    quellen = [];
+    SM.spricht = false;
+    SM.echoBis = performance.now() + 800; // Nachhall der eigenen Ansage nicht als Befehl werten
+    smAnzeige();
+    erkennungNeustartPlanen();
+  };
+  try {
+    const teile = await Promise.all(saetze.map(ladePcm));
+    if (token !== SM.token) return;
+    if (actx.state !== 'running') { try { await actx.resume(); } catch (e) {} }
+    if (token !== SM.token) return;
+    let at = actx.currentTime + 0.05;
+    const qs = [];
+    teile.forEach((p, i) => {
+      if (!p) { SM.stat.fehlt++; smLog(`Tonaufnahme fehlt: „${saetze[i]}“`, 'err'); return; }
+      const b = actx.createBuffer(1, p.f.length, p.sr);
+      b.getChannelData(0).set(p.f);
+      const s = actx.createBufferSource();
+      s.buffer = b;
+      s.connect(actx.destination);
+      s.start(at);
+      qs.push(s);
+      at += b.duration + 0.22;
+    });
+    quellen = qs;
+    SM.stat.ansagen++;
+    if (!qs.length) return fertig();
+    qs[qs.length - 1].onended = fertig;
+    notfall = setTimeout(fertig, (at - actx.currentTime) * 1000 + 2500);
+  } catch (e) {
+    smLog('Abspielen fehlgeschlagen: ' + (e.message || e), 'err');
+    fertig();
+  }
+}
+
+// ---------- Strick-Modus: Bildschirm wach halten ----------
+let wakeLock = null;
+async function wachHalten() {
+  SM.wach = true;
+  if (!('wakeLock' in navigator) || wakeLock || document.visibilityState !== 'visible') return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch (e) { smLog('Bildschirm wach halten geht nicht: ' + e.message, 'warn'); }
+}
+
+// ---------- Strick-Modus: Spracherkennung (Strategie B) ----------
+// Eine dauerhafte Sitzung bleibt auch während der Ansage offen; was sie dann hört, wird ignoriert.
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const ZAHLWORT = { eins: 1, ein: 1, eine: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, 'fünf': 5, fuenf: 5, 'füf': 5, sechs: 6,
+  sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, 'zwölf': 12, zwoelf: 12 };
+const LABEL = { start: 'Start', weiter: 'Weiter', nochmal: 'Nochmal', zurueck: 'Zurück', wo: 'Wo bin ich?', pause: 'Pause' };
+function befehlErkennen(roh) {
+  const s = ' ' + roh.toLowerCase().replace(/[.,!?;:„“"']/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+  // Springen nur mit "gehe/spring … Reihe N" oder wenn nur "Reihe N" gesagt wurde, damit ein Gespräch nicht die Position verstellt
+  const m = s.match(/(?:geh\S*|gang|gah|spring\S*)\s+(?:\S+\s+){0,2}?(?:reihe|zeile|runde)\s+(\d+|[a-zäöü]+)/) || s.match(/^ (?:reihe|zeile|runde) (\d+|[a-zäöü]+) $/);
+  if (m) {
+    const n = /^\d+$/.test(m[1]) ? parseInt(m[1], 10) : ZAHLWORT[m[1]];
+    if (n) return { typ: 'gehe', n, label: `Gehe zu Reihe ${n}`, final: true };
+  }
+  if (/wo bin ich|wo sind wir|wo bini|wo bin i /.test(s)) return { typ: 'wo', label: LABEL.wo };
+  if (/noch ?mal|nochmals|nomal|nomol|nochmol|wiederhol/.test(s)) return { typ: 'nochmal', label: LABEL.nochmal };
+  if (/zur[uü]ck|zurueck|zrugg|zruck/.test(s)) return { typ: 'zurueck', label: LABEL.zurueck };
+  if (/ (pause|pausieren|stopp|stop|halt) /.test(s)) return { typ: 'pause', label: LABEL.pause };
+  if (/ (weiter\S*|witer|wiiter|wyter|weita|nächste|naechste) /.test(s)) return { typ: 'weiter', label: LABEL.weiter };
+  if (/ (start|starten|los) /.test(s)) return { typ: 'start', label: LABEL.start };
+  return null;
+}
+function erkennungStarten() {
+  if (!SR || !SM.mikro || SM.rec || SM.tippNoetig) return;
+  const r = new SR();
+  r.lang = 'de-CH';
+  r.continuous = true;
+  r.interimResults = true;
+  r.maxAlternatives = 3;
+  const info = { n: ++SM.sitzungen, erstellt: performance.now(), start: 0, audio: false, sprache: false, ergebnisse: 0, abbruch: 0 };
+  r._info = info;
+  const verbraucht = {}; // pro Ergebnis: wie viel Text schon verarbeitet ist (das iPhone liefert wachsende Texte)
+  r.onstart = () => {
+    info.start = performance.now();
+    if (r !== SM.rec) return;
+    SM.hoert = true;
+    smLog(`Sitzung ${info.n} hört zu`);
+    smAnzeige();
+  };
+  r.onaudiostart = () => { info.audio = true; };
+  r.onspeechstart = () => { info.sprache = true; };
+  r.onresult = e => {
+    info.ergebnisse++;
+    if (r !== SM.rec || !SM.mikro) return;
+    const ignorieren = SM.spricht || performance.now() < SM.echoBis;
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const res = e.results[i];
+      const alts = [];
+      for (let k = 0; k < res.length; k++) alts.push(res[k].transcript || '');
+      const schon = verbraucht[i] || 0;
+      const neu = alts.map(a => a.slice(schon)).filter(a => a.trim());
+      if (!neu.length) continue;
+      if (ignorieren) {
+        verbraucht[i] = alts[0].length;
+        if (res.isFinal) { SM.stat.ignoriert++; smLog(`während der Ansage ignoriert: „${neu[0].trim()}“`); }
+        continue;
+      }
+      let cmd = null, gehoert = neu[0];
+      for (const a of neu) { const c = befehlErkennen(a); if (c) { cmd = c; gehoert = a; break; } }
+      if (cmd && (res.isFinal || !cmd.final)) {
+        verbraucht[i] = alts[0].length;
+        SM.fehlerSerie = 0;
+        SM.stat.befehle++;
+        smLog(`„${gehoert.trim()}“ → ${cmd.label}${res.isFinal ? '' : ' (Zwischenergebnis)'}`);
+        smBefehl(cmd, 'stimme');
+        return;
+      }
+      if (res.isFinal) {
+        verbraucht[i] = alts[0].length;
+        SM.stat.nichtErkannt++;
+        smLog(`nicht erkannt: „${gehoert.trim()}“`, 'warn');
+      }
+    }
+  };
+  r.onerror = e => {
+    const er = e.error || 'unbekannt';
+    if (er === 'aborted' || er === 'no-speech') return;
+    SM.stat.fehler++;
+    SM.fehlerSerie++;
+    if (er === 'not-allowed' || er === 'service-not-allowed') { SM.tippNoetig = true; smLog(`Fehler ${er}: zum Weiterhören aufs Mikrofon tippen`, 'err'); }
+    else smLog(`Fehler ${er}${e.message ? ' – ' + e.message : ''}`, 'err');
+    smAnzeige();
+  };
+  r.onend = () => {
+    const dauer = info.start ? Math.round((performance.now() - info.start) / 1000) : '?';
+    smLog(`Sitzung ${info.n} beendet nach ${dauer} s · Ton ${info.audio ? 'ja' : 'NEIN'} · Sprache ${info.sprache ? 'ja' : 'nein'} · Ergebnisse ${info.ergebnisse}`, info.audio ? '' : 'warn');
+    if (SM.rec !== r) return;
+    SM.rec = null;
+    SM.hoert = false;
+    SM.letzteEnde = Date.now();
+    smAnzeige();
+    erkennungNeustartPlanen();
+  };
+  SM.rec = r;
+  try { r.start(); }
+  catch (err) { SM.rec = null; SM.stat.fehler++; smLog('Start der Erkennung fehlgeschlagen: ' + err.message, 'err'); erkennungNeustartPlanen(); }
+}
+function erkennungNeustartPlanen() {
+  if (!SM.mikro || SM.rec || SM.tippNoetig || SM.neustartTimer) return;
+  SM.neustartTimer = setTimeout(() => { SM.neustartTimer = null; erkennungStarten(); }, 300 + Math.min(SM.fehlerSerie * 500, 3000));
+}
+// Sicherheitsnetz: hängende Sitzungen verwerfen, verlorene Ende-Ereignisse auffangen
+function waechter() {
+  if (!SM.mikro) return;
+  const now = performance.now();
+  if (SM.rec && SM.rec._info) {
+    const info = SM.rec._info;
+    const weg = text => { smLog(text, 'err'); SM.rec = null; SM.hoert = false; SM.letzteEnde = Date.now(); smAnzeige(); erkennungNeustartPlanen(); };
+    if (!info.start) { if (now - info.erstellt > 5000) weg(`Sitzung ${info.n} startet nicht, verworfen`); return; }
+    if (!info.audio && !info.abbruch && now - info.start > 15000) {
+      info.abbruch = now;
+      smLog(`Sitzung ${info.n}: kein Ton vom Mikrofon, Neustart`, 'warn');
+      try { SM.rec.abort(); } catch (e) {}
+    } else if (info.abbruch && now - info.abbruch > 3000) weg(`Sitzung ${info.n} reagiert nicht, verworfen`);
+  } else if (!SM.tippNoetig && !SM.neustartTimer && Date.now() - SM.letzteEnde > 3000) {
+    smLog('Wächter: Erkennung neu gestartet', 'warn');
+    erkennungStarten();
+  }
+}
+function mikroAn() {
+  if (!SR) { melde('Dieser Browser hat keine Spracherkennung. Die Knöpfe funktionieren trotzdem.', 'err'); return; }
+  audioEntsperren();
+  wachHalten();
+  Object.assign(SM, { mikro: true, tippNoetig: false, pause: false, fehlerSerie: 0, letzteEnde: Date.now() });
+  smLog('Mikrofon an · de-CH · eine dauerhafte Sitzung (Strategie B)');
+  if (!SM.spricht) SM.text = 'Ich höre zu. Sag „Start“.';
+  clearInterval(SM.wache);
+  SM.wache = setInterval(waechter, 1000);
+  erkennungStarten();
+  smAnzeige();
+}
+function mikroAus(still) {
+  const war = SM.mikro;
+  Object.assign(SM, { mikro: false, tippNoetig: false, pause: false, hoert: false });
+  clearTimeout(SM.neustartTimer);
+  SM.neustartTimer = null;
+  clearInterval(SM.wache);
+  SM.wache = null;
+  if (SM.rec) { const r = SM.rec; SM.rec = null; try { r.abort(); } catch (e) {} }
+  if (war && !still) smLog('Mikrofon aus');
+  smAnzeige();
+}
+function smBeenden() {
+  mikroAus(true);
+  SM.token++;
+  stoppeTon();
+  Object.assign(SM, { key: null, spricht: false, letzter: null, text: '', pause: false, wach: false });
+  if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+}
+
+// ---------- Strick-Modus: Befehle ----------
+function smKontext() {
+  const r = route();
+  if (r.seite !== 'stricken') return null;
+  const p = S.projekte[r.pid], t = p && p.teile[r.tid];
+  if (!t || !t.muster) return null;
+  const nr = r.s === 's2' ? 2 : 1;
+  if (nr > t.anzahl) return null;
+  const pl = strickPlan(t);
+  const st = normStand(t.stand[r.s]);
+  const P = posAusStand(pl, st);
+  const saetze = alleSaetze(pl, t, nr);
+  const fehlend = ansageIndex ? saetze.filter(x => !ansageIndex.has(satzKey(x))) : null;
+  return { pid: r.pid, tid: r.tid, s: r.s, p, t, nr, pl, st, P, saetze, fehlend, bereit: !!fehlend && !fehlend.length };
+}
+// Der zuletzt angesagte Schritt gilt nur, solange die Position direkt dahinter liegt.
+function gueltigerLetzter(pl, P) {
+  const l = SM.letzter, v = schrittVor(pl, P);
+  return l && v && SM.letzterPlan === pl.key && l.r === v.r && l.a === v.a && l.e === v.e ? v : null;
+}
+function smPosSetzen(k, P2) {
+  const now = Date.now();
+  const masche = P2.r <= k.pl.R ? k.pl.reihen[P2.r].vor[P2.k] : 0;
+  aendern({ [`${k.pid}/teile/${k.tid}/stand/${k.s}`]: { status: 'arbeit', reihe: P2.r, masche, geaendert: now }, [`${k.pid}/geaendert`]: now });
+}
+function woSaetze(k, letzter) {
+  const { pl, P, t, nr } = k;
+  const out = [`${teilName(t, nr)}.`];
+  if (letzter) out.push(kopfSatz(pl, letzter.r), woSatz(pl, letzter));
+  else if (P.r > pl.R) out.push('Ende der Strickschrift.');
+  else out.push(kopfSatz(pl, P.r), P.k ? abSatz(pl.reihen[P.r], P.k) : `${reiheOderRunde(pl)}nanfang.`);
+  return out;
+}
+function smBefehl(cmd, quelle) {
+  let k;
+  try { k = smKontext(); } catch (e) { return; }
+  if (!k || !k.bereit) return;
+  if (quelle !== 'stimme') { audioEntsperren(); wachHalten(); smLog(`${quelle === 'taste' ? 'Taste' : 'Tipp'}: ${cmd.label}`); }
+  if (SM.pause && quelle === 'stimme' && cmd.typ !== 'start' && cmd.typ !== 'weiter') { SM.stat.ignoriert++; smLog('Pause: nur „Start“ oder „Weiter“ wirken'); return; }
+  const warPause = SM.pause;
+  SM.pause = false;
+  const { pl, P } = k;
+  const letzter = gueltigerLetzter(pl, P);
+  const merke = s => { SM.letzter = s; SM.letzterPlan = pl.key; };
+  if (cmd.typ === 'start' || cmd.typ === 'weiter') {
+    const s = schrittAb(pl, P);
+    if (!s) return sage(['Ende der Strickschrift.']);
+    merke(s);
+    smPosSetzen(k, nachSchritt(pl, s));
+    return sage(schrittSaetze(pl, s, cmd.typ === 'start' || warPause, true));
+  }
+  if (cmd.typ === 'nochmal') {
+    if (letzter) return sage(schrittSaetze(pl, letzter, false, false));
+    if (P.r <= pl.R && P.k === 0) return sage([kopfSatz(pl, P.r), 'Sag Weiter.']);
+    const v = schrittVor(pl, P);
+    return sage(v ? schrittSaetze(pl, v, true, false) : ['Noch nichts angesagt.', 'Sag Weiter.']);
+  }
+  if (cmd.typ === 'zurueck') {
+    const v = schrittVor(pl, P);
+    if (!v) return sage(['Anfang der Strickschrift.', 'Sag Weiter.']);
+    const P2 = { r: v.r, k: v.a };
+    const v2 = schrittVor(pl, P2);
+    merke(v2);
+    smPosSetzen(k, P2);
+    return sage(['Zurück.', ...(v2 ? schrittSaetze(pl, v2, true, false) : ['Anfang der Strickschrift.', 'Sag Weiter.'])]);
+  }
+  if (cmd.typ === 'wo') return sage(woSaetze(k, letzter));
+  if (cmd.typ === 'gehe') {
+    const W = reiheOderRunde(pl);
+    if (!(cmd.n >= 1 && cmd.n <= pl.R)) return sage([`Diese ${W} gibt es nicht.`, `Die Strickschrift hat ${pl.R} ${W}n.`]);
+    SM.letzter = null;
+    smPosSetzen(k, { r: cmd.n, k: 0 });
+    return sage([kopfSatz(pl, cmd.n), 'Sag Weiter.']);
+  }
+  if (cmd.typ === 'pause') { SM.pause = true; return sage(['Pause. Sag Start, um weiterzumachen.']); }
+}
+
+// ---------- Strick-Modus: Anzeige ----------
+function mikroLabel() {
+  if (!SR) return ['Keine Spracherkennung in diesem Browser', ''];
+  if (!SM.mikro) return ['🎤 Mikrofon an', ''];
+  if (SM.tippNoetig) return ['Mikrofon gesperrt: tippen zum Weiterhören', 'tipp'];
+  if (SM.pause) return ['Pause: sag „Start“ · tippen = Mikrofon aus', 'pause'];
+  return [SM.hoert ? 'Hört zu · tippen = Mikrofon aus' : 'Mikrofon startet …', 'an'];
+}
+// Nur Text und Mikrofon-Knopf auffrischen, ohne die ganze Seite neu aufzubauen
+function smAnzeige() {
+  const t = $('#sm-text');
+  if (t) { t.textContent = SM.text || 'Tippe auf Weiter oder schalte das Mikrofon ein und sag „Start“.'; t.classList.toggle('spricht', SM.spricht); }
+  const b = $('#sm-mic');
+  if (b) { const [l, k] = mikroLabel(); b.textContent = l; b.className = 'btn wide sm-mic ' + k; }
+}
+function symHtml(z) {
+  const Z = ZEICHEN[z];
+  if (Z.sym === 'zopf-r' || Z.sym === 'zopf-l') {
+    const [x1, x2] = Z.sym === 'zopf-r' ? [4, 56] : [56, 4];
+    return `<svg viewBox="0 0 60 10" preserveAspectRatio="none" aria-hidden="true"><line x1="${x1}" y1="2" x2="${x2}" y2="8" stroke="currentColor" stroke-width="1" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/><line x1="${x1}" y1="8" x2="${x2}" y2="2" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
+  }
+  return esc(Z.sym);
+}
+function posText(k, aktiv) {
+  const { pl, P } = k;
+  const seite = r => (pl.art === 'rund' ? `Runde ${r}` : `Reihe ${r} · ${r % 2 ? 'Hinreihe' : 'Rückreihe'}`);
+  if (aktiv) {
+    const rm = pl.reihen[aktiv.r], a = rm.vor[aktiv.a] + 1, b = rm.vor[aktiv.e];
+    return `${seite(aktiv.r)} · Masche ${a === b ? a : `${a}–${b}`} von ${rm.total}`;
+  }
+  if (P.r > pl.R) return 'Ende der Strickschrift';
+  const rm = pl.reihen[P.r];
+  return `${seite(P.r)} · ${P.k ? `weiter ab Masche ${rm.vor[P.k] + 1} von ${rm.total}` : `${reiheOderRunde(pl)}nanfang`}`;
+}
+function htmlSteuerung(k, aktiv) {
+  const ab = abschnittBei(k.pl, aktiv ? aktiv.r : Math.min(k.P.r, k.pl.R));
+  const [ml, mk] = mikroLabel();
+  return `<section class="card sm-steuer">
+    <div class="sm-pos">${esc(posText(k, aktiv))}${ab ? `<span class="hint"> · ${esc(ab.name)}${ab.nadel ? ', Nadel ' + esc(ab.nadel) : ''}</span>` : ''}</div>
+    <p id="sm-text" class="sm-text${SM.spricht ? ' spricht' : ''}" aria-live="polite">${esc(SM.text || 'Tippe auf Weiter oder schalte das Mikrofon ein und sag „Start“.')}</p>
+    <div class="sm-btns">
+      <button class="btn primary sm-weiter" data-act="sm-cmd" data-cmd="weiter">Weiter</button>
+      <button class="btn" data-act="sm-cmd" data-cmd="nochmal">Nochmal</button>
+      <button class="btn" data-act="sm-cmd" data-cmd="zurueck">Zurück</button>
+      <button class="btn" data-act="sm-cmd" data-cmd="wo">Wo bin ich?</button>
+    </div>
+    <button id="sm-mic" class="btn wide sm-mic ${mk}" data-act="sm-mikro" ${SR ? '' : 'disabled'}>${esc(ml)}</button>
+    <p class="hint">Sprachbefehle: Start, Weiter, Nochmal, Zurück, Wo bin ich?, Pause, Gehe zu Reihe … Mit Tastatur oder Bluetooth-Fernbedienung: Leertaste oder Pfeil rechts = Weiter, Pfeil links = Zurück, Pfeil hoch = Nochmal.</p>
+  </section>`;
+}
+function htmlVorbereiten(k) {
+  if (!k.fehlend) return `<section class="card"><h2>Ansagen</h2><p>Prüfe die Ansagen auf diesem Gerät …</p></section>`;
+  const n = k.saetze.length, f = k.fehlend.length;
+  const az = LS.get(K_AZURE);
+  let h = `<section class="card"><h2>Ansagen vorbereiten</h2>
+    <p>Für dieses Teil braucht es ${n} Sätze, gesprochen von Ingrid (Ansagegrösse ${k.t.x} Maschen). Auf diesem Gerät ${f === n ? 'fehlen noch alle' : `fehlen noch ${f}`}.</p>`;
+  if (PREP.laeuft) {
+    const pct = PREP.gesamt ? Math.round((PREP.fertig / PREP.gesamt) * 100) : 0;
+    h += `<div class="barrow"><div class="bar"><i style="width:${pct}%"></i></div><span>${PREP.fertig} / ${PREP.gesamt}</span></div>
+      ${PREP.info ? `<p class="hint">${esc(PREP.info)}</p>` : ''}
+      <div><button class="btn small" data-act="sm-abbrechen">Abbrechen</button></div>`;
+  } else if (!az || !az.key) {
+    h += `<p class="errtext">Auf diesem Gerät ist noch kein Azure-Schlüssel gespeichert.</p><div><a class="btn small primary" href="#/einstellungen">Zu den Einstellungen</a></div>`;
+  } else {
+    if (PREP.fehler) h += `<p class="errtext">${esc(PREP.fehler)}</p>`;
+    h += `<div><button class="btn primary" data-act="sm-vorbereiten">${PREP.fehler ? 'Nochmals versuchen' : 'Ansagen erzeugen'}</button></div>`;
+  }
+  h += `<p class="hint">Das braucht einmal Internet und dauert meist unter einer Minute. Danach liegen die Sätze auf diesem Gerät, beim Stricken braucht es kein Netz. Jedes Gerät erzeugt seine eigenen. Wird die Ansagegrösse geändert, kommen neue Sätze dazu.</p>
+    <details><summary class="hint">Fehlende Sätze anzeigen</summary><ul class="hint">${k.fehlend.slice(0, 40).map(x => `<li>${esc(x)}</li>`).join('')}${f > 40 ? `<li>… und ${f - 40} weitere</li>` : ''}</ul></details>
+  </section>`;
+  return h;
+}
+function htmlSchrift(k, aktiv) {
+  const { pl } = k, sch = pl.sch, B = sch.m.breite, W = reiheOderRunde(pl);
+  const zeigeR = aktiv ? aktiv.r : Math.min(k.P.r, pl.R);
+  const rm = pl.reihen[zeigeR];
+  const grenze = aktiv ? aktiv.a : k.P.r > pl.R ? rm.e.length : k.P.k;
+  const mark = {};
+  rm.e.forEach((u, i) => { if (aktiv && i >= aktiv.a && i < aktiv.e) mark[u.c] = ' jetzt'; else if (i < grenze) mark[u.c] = ' fertig'; });
+  let h = `<section class="card"><h2>${esc(sch.m.name)}</h2><div class="chart" style="--b:${B}">`;
+  for (let r = pl.R; r >= 1; r--) {
+    const z = sch.zeilen[r];
+    const akt = r === zeigeR ? ' akt' : '', ber = z.berechnet ? ' ber' : '';
+    const links = pl.art !== 'rund' && r % 2 === 0;
+    const nrBtn = `<button class="rn${akt}${ber}" data-act="sm-gehe" data-r="${r}" aria-label="Zu ${W} ${r} springen">${r}</button>`;
+    const leer = `<span class="rn${akt}" aria-hidden="true"></span>`;
+    h += links ? nrBtn : leer;
+    for (const f of z.felder) {
+      const Z = ZEICHEN[f.z];
+      h += `<span class="zl${akt}${ber}${Z.leer ? ' leer' : ''}${f.b > 1 ? ' breit' : ''}${r === zeigeR ? mark[f.c] || '' : ''}"${f.b > 1 ? ` style="grid-column:span ${f.b}"` : ''}>${symHtml(f.z)}</span>`;
+    }
+    h += links ? leer : nrBtn;
+  }
+  h += '</div>';
+  const benutzt = new Set();
+  for (let r = 1; r <= pl.R; r++) for (const f of sch.zeilen[r].felder) benutzt.add(f.z);
+  h += '<div class="legende">' + [...benutzt].map(z => `<span class="sy${ZEICHEN[z].b > 1 ? ' breit' : ''}">${symHtml(z)}</span><span>${esc(ZEICHEN[z].erkl)}</span>`).join('') + '</div>';
+  const ab = sch.m.abschnitte || [];
+  if (ab.length) h += `<p class="hint">${ab.map((a, i) => `${W} ${a.ab}–${ab[i + 1] ? ab[i + 1].ab - 1 : pl.R}: ${esc(a.name)}${a.nadel ? ', Nadel ' + esc(a.nadel) : ''}`).join(' · ')}</p>`;
+  if (sch.m.nurHinreihen) h += `<p class="hint">Gezeichnet sind nur die ${pl.art === 'rund' ? 'ungeraden Runden' : 'Hinreihen'}. Die übrigen (graue Nummern) berechnet die App: Maschen stricken, wie sie erscheinen.</p>`;
+  h += `<p class="hint">Gelesen wird von unten nach oben, ${pl.art === 'rund' ? 'jede Runde von rechts nach links' : 'Hinreihen von rechts nach links, Rückreihen von links nach rechts'}. Tippe auf eine Nummer, um dorthin zu springen.</p></section>`;
+  return h;
+}
+function htmlStricken() {
+  const r = route();
+  const p = S.projekte[r.pid];
+  const zurueck = '#/p/' + encodeURIComponent(r.pid);
+  if (!p) return `<main>${kopf('Stricken', '#/')}<p class="empty">${S.modus === 'start' ? 'Lädt …' : 'Dieses Projekt gibt es nicht mehr.'}</p></main>`;
+  let k;
+  try { k = smKontext(); }
+  catch (e) { return `<main>${kopf('Stricken', zurueck)}<div class="notice err">Die Strickschrift lässt sich nicht lesen: ${esc(e.message)}</div></main>`; }
+  if (!k) return `<main>${kopf('Stricken', zurueck)}<p class="empty">Dieses Teil hat keine Strickschrift.</p></main>`;
+  if (ansageIndex === null) ladeAnsageIndex().then(() => { if (route().seite === 'stricken') render(); });
+  const { pl, P, t, nr, st } = k;
+  const aktiv = gueltigerLetzter(pl, P);
+  let h = kopf(teilName(t, nr), zurueck) + hinweise();
+  if (P.gerundet) h += `<div class="notice">Gespeichert sind ${st.masche} gestrickte Maschen, das liegt mitten in einem Ansage-Schritt. Die Ansage beginnt am Anfang dieses Schritts, nach Masche ${pl.reihen[P.r].vor[P.k]}.</div>`;
+  if (st.status === 'fertig') h += `<div class="notice">Dieses Teil ist als fertig markiert.</div>`;
+  h += k.bereit ? htmlSteuerung(k, aktiv) : htmlVorbereiten(k);
+  if (P.r > pl.R && st.status !== 'fertig') h += `<div class="notice">Ende der Strickschrift erreicht.<div class="actions"><button class="btn small primary" data-act="sm-fertig">Teil als fertig markieren</button></div></div>`;
+  h += htmlSchrift(k, aktiv);
+  h += `<details class="card" id="sm-prot"${SM.protOffen ? ' open' : ''}><summary>Protokoll</summary><pre class="sm-log" id="sm-log">${esc(smLogText(false))}</pre>
+    <div><button class="btn small" data-act="sm-kopieren">Protokoll kopieren</button></div></details>`;
+  return `<main>${h}</main>`;
+}
+function bindStricken() {
+  const d = $('#sm-prot');
+  if (d) d.addEventListener('toggle', () => {
+    SM.protOffen = d.open;
+    const l = $('#sm-log');
+    if (d.open && l) l.scrollTop = l.scrollHeight;
+  });
+}
+async function smKopieren() {
+  const text = smLogText(true);
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  melde('Protokoll kopiert.');
+}
+function smFertig() {
+  const k = smKontext();
+  if (!k) return;
+  const now = Date.now();
+  aendern({ [`${k.pid}/teile/${k.tid}/stand/${k.s}/status`]: 'fertig', [`${k.pid}/teile/${k.tid}/stand/${k.s}/geaendert`]: now, [`${k.pid}/geaendert`]: now });
+  melde(`${teilName(k.t, k.nr)} ist fertig.`);
+}
+
+// Tastatur und Bluetooth-Fernbedienungen (Seitenwender verhalten sich wie eine Tastatur)
+document.addEventListener('keydown', e => {
+  if (route().seite !== 'stricken' || $('#dlg').open || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  const typ = { ' ': 'weiter', Enter: 'weiter', ArrowRight: 'weiter', ArrowDown: 'weiter', PageDown: 'weiter',
+    ArrowLeft: 'zurueck', PageUp: 'zurueck', ArrowUp: 'nochmal', w: 'wo', W: 'wo' }[e.key];
+  if (!typ) return;
+  e.preventDefault();
+  if (!e.repeat) smBefehl({ typ, label: LABEL[typ] }, 'taste');
+});
+
 // ---------- Ereignisse ----------
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
@@ -865,6 +1789,22 @@ document.addEventListener('click', e => {
   else if (act === 'lokal-uebernehmen') lokalUebernehmen();
   else if (act === 'lokal-verwerfen') lokalVerwerfen();
   else if (act === 'azure-loeschen') azureLoeschen();
+  else if (act === 'ansagen-loeschen') ansagenLoeschen();
+  else if (act === 'sm-cmd') { el.blur(); smBefehl({ typ: el.dataset.cmd, label: LABEL[el.dataset.cmd] }, 'tipp'); }
+  else if (act === 'sm-mikro') {
+    el.blur();
+    if (SM.mikro && SM.tippNoetig) { audioEntsperren(); SM.tippNoetig = false; SM.fehlerSerie = 0; smLog('Mikrofon nach Tippen wieder an'); erkennungStarten(); smAnzeige(); }
+    else if (SM.mikro) mikroAus();
+    else mikroAn();
+  }
+  else if (act === 'sm-gehe') {
+    const r = Number(el.dataset.r), k = smKontext(), W = k ? reiheOderRunde(k.pl) : 'Reihe';
+    if (confirm(`Zu ${W} ${r} springen? Die Position wird auf den Anfang dieser ${W} gesetzt.`)) smBefehl({ typ: 'gehe', n: r, label: `Gehe zu ${W} ${r}` }, 'tipp');
+  }
+  else if (act === 'sm-vorbereiten') { const k = smKontext(); if (k && k.fehlend) ansagenErzeugen(k.fehlend); }
+  else if (act === 'sm-abbrechen') { prepAbbruch = true; PREP.info = 'Wird abgebrochen …'; render(); }
+  else if (act === 'sm-kopieren') smKopieren();
+  else if (act === 'sm-fertig') smFertig();
 });
 window.addEventListener('hashchange', () => { if ($('#dlg').open) $('#dlg').close(); render(); window.scrollTo(0, 0); });
 
@@ -880,7 +1820,18 @@ async function checkUpdate() {
     }
   } catch (e) {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') { if (SM.key) smLog('Seite im Hintergrund'); return; }
+  checkUpdate();
+  if (SM.key) {
+    smLog('Seite wieder sichtbar');
+    if (SM.wach) wachHalten();
+    if (SM.mikro) erkennungNeustartPlanen();
+  }
+});
+
+// Nur für lokale Tests mit nachgebautem Abgleich: Innereien zum Prüfen freigeben.
+if (window.__strickSyncMock) window.__strickTest = { strickPlan, alleSaetze, schrittSaetze, posAusStand, befehlErkennen, SM, PREP, S };
 
 checkUpdate();
 start();
