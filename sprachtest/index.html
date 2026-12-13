@@ -37,6 +37,7 @@
   main { max-width: 560px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   h1 { font-size: 20px; margin: 0; }
+  .ver { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 8px; }
   .pill { font-size: 13px; font-weight: 600; padding: 5px 11px; border-radius: 999px; background: var(--chip); color: var(--muted); white-space: nowrap; }
   .pill.listening { background: var(--ok-soft); color: var(--ok); }
   .pill.speaking { background: var(--accent); color: var(--accent-text); }
@@ -57,6 +58,7 @@
   .btn.primary { background: var(--accent); color: var(--accent-text); }
   .btn.big { width: 100%; min-height: 76px; font-size: 20px; }
   .btn.small { min-height: 44px; font-size: 15px; }
+  .btn.wide { width: 100%; }
   .controls { display: grid; grid-template-columns: 1fr 1fr 1.6fr; gap: 10px; }
   .tapnotice { display: none; background: var(--warn-soft); color: var(--warn); }
   .tapnotice.show { display: block; }
@@ -76,7 +78,7 @@
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; text-align: center; }
   .stat b { display: block; font-size: 22px; }
   .stat span { font-size: 12px; color: var(--muted); }
-  .caps { list-style: none; padding: 0; font-size: 14px; }
+  .caps { list-style: none; padding: 0; font-size: 14px; margin-top: 10px; }
   .caps li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--border); padding: 6px 0; }
   .caps .yes { color: var(--ok); font-weight: 600; }
   .caps .no { color: var(--err); font-weight: 600; }
@@ -101,18 +103,18 @@
 <body>
 <main>
   <header>
-    <h1>Strick-Sprachtest</h1>
+    <h1>Strick-Sprachtest<span class="ver">v2</span></h1>
     <span id="status" class="pill">Mikro aus</span>
   </header>
 
   <details class="card" id="howto">
     <summary>So testest du</summary>
     <ol>
-      <li><b>Start</b> tippen und das Mikrofon erlauben.</li>
-      <li>Befehle sagen: „Start", „Weiter", „Nochmal", „Zurück", „Pause", „Wo bin ich?", „Gehe zu Reihe 3".</li>
-      <li>Ein paar Minuten so testen, wie du strickst: mit Pausen, normaler Lautstärke, eventuell mit Nebengeräuschen.</li>
-      <li>In den Einstellungen die Sprache zwischen de-CH und de-DE wechseln und vergleichen.</li>
-      <li>In Safari über <b>Teilen → Zum Home-Bildschirm</b> hinzufügen, die App von dort öffnen und nochmals testen.</li>
+      <li>Stummschalter aus, Lautstärke hoch.</li>
+      <li><b>Tontest</b> tippen (unten bei „Gerät &amp; Diagnose"). Hörst du die Ansage?</li>
+      <li><b>Start</b> tippen, Mikrofon erlauben und „Start" sagen.</li>
+      <li>Danach „Weiter", „Nochmal", „Zurück", „Wo bin ich?", „Gehe zu Reihe 3" sagen.</li>
+      <li>Wenn es hängt: unter Einstellungen „Mikrofon beenden mit" oder „Audio-Sitzung" ändern und nochmals versuchen.</li>
       <li>Am Ende <b>Log kopieren</b> und mir in den Chat einfügen.</li>
     </ol>
   </details>
@@ -143,6 +145,12 @@
     <div class="stat"><b id="s-err">0</b><span>Fehler</span></div>
   </section>
 
+  <details class="card" id="diag">
+    <summary>Gerät &amp; Diagnose</summary>
+    <button class="btn small wide" id="ttstest">Tontest (Ansage ohne Befehl)</button>
+    <ul class="caps" id="caps"></ul>
+  </details>
+
   <details class="card settings">
     <summary>Einstellungen</summary>
     <label for="set-lang">Sprache der Erkennung</label>
@@ -162,14 +170,22 @@
       <option value="continuous">Dauerhaft zuhören</option>
     </select>
     <label class="check"><input type="checkbox" id="set-fast"> Schnellreaktion (auf Zwischenergebnisse reagieren)</label>
-    <label for="set-gap">Pause nach der Ansage: <span id="gap-val"></span></label>
+    <label for="set-stop">Mikrofon vor der Ansage beenden mit</label>
+    <select id="set-stop">
+      <option value="stop">stop() – sanft, wartet auf das Ende</option>
+      <option value="abort">abort() – sofort</option>
+    </select>
+    <label for="set-predelay">Wartezeit zwischen Mikrofon-Ende und Ansage: <span id="predelay-val"></span></label>
+    <input type="range" id="set-predelay" min="0" max="1500" step="50">
+    <label for="set-gap">Pause nach der Ansage, bevor das Mikrofon wieder startet: <span id="gap-val"></span></label>
     <input type="range" id="set-gap" min="0" max="1500" step="50">
+    <label for="set-audio">Audio-Sitzung (nur iPhone)</label>
+    <select id="set-audio">
+      <option value="auto">Automatisch</option>
+      <option value="play-and-record">Abspielen und Aufnehmen</option>
+      <option value="playback">Nur Abspielen</option>
+    </select>
     <div style="margin-top:16px"><button class="btn small" id="reset-pos">Position auf Reihe 1 zurücksetzen</button></div>
-  </details>
-
-  <details class="card">
-    <summary>Was dieses Gerät kann</summary>
-    <ul class="caps" id="caps"></ul>
   </details>
 
   <details class="card" open>
@@ -189,6 +205,7 @@
 <script>
 (() => {
   'use strict';
+  const VERSION = 'v2';
   const $ = (s) => document.querySelector(s);
 
   // ---------- Speicher (nur Komfort; Seite funktioniert auch ohne) ----------
@@ -199,7 +216,8 @@
   };
   const saved = store.get();
   const settings = Object.assign(
-    { lang: 'de-CH', voiceURI: '', rate: 1.0, x: 6, mode: 'short', fast: true, gap: 300 },
+    { lang: 'de-CH', voiceURI: '', rate: 1.0, x: 6, mode: 'short', fast: true, gap: 300,
+      preDelay: 250, stopMode: 'stop', audioSession: 'auto' },
     saved.settings || {}
   );
 
@@ -325,7 +343,6 @@
     if (source !== 'voice') log(`${source === 'key' ? 'Taste' : 'Tipp'}: ${cmd.label}`, 'dim');
     if (paused && source === 'voice' && cmd.type !== 'start' && cmd.type !== 'next') {
       log('Pausiert – nur „Start" oder „Weiter" wirken', 'dim');
-      scheduleRestart();
       return;
     }
     const wasPaused = paused;
@@ -360,24 +377,57 @@
     return null;
   }
 
+  // ---------- Audio-Sitzung (Safari auf dem iPhone) ----------
+  const HAS_AS = 'audioSession' in navigator;
+  const asType = () => (HAS_AS ? navigator.audioSession.type : '–');
+  function applyAudioSession() {
+    if (!HAS_AS) return;
+    try {
+      if (navigator.audioSession.type !== settings.audioSession) {
+        navigator.audioSession.type = settings.audioSession;
+        log('Audio-Sitzung gesetzt: ' + navigator.audioSession.type, 'dim');
+      }
+    } catch (e) {
+      log('Audio-Sitzung setzen fehlgeschlagen: ' + e.message, 'warn');
+    }
+  }
+
   // ---------- Spracherkennung ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null, micOn = false, listening = false, speaking = false, needsTap = false;
-  let restartTimer = null, lastEndAt = 0, errStreak = 0;
-  const stats = { sessions: 0, cmds: 0, miss: 0, nospeech: 0, errors: 0, errorTypes: {}, watchdog: 0, ttsTimeouts: 0 };
+  let restartTimer = null, lastEndAt = 0, errStreak = 0, sessCounter = 0;
+  let recEndWaiters = [];
+  const stats = { sessions: 0, cmds: 0, miss: 0, nospeech: 0, errors: 0, errorTypes: {}, watchdog: 0, stuck: 0,
+    tts: 0, ttsShort: 0, ttsNoStart: 0, ttsErrors: 0, ttsTimeouts: 0 };
+
+  function dropRec() { rec = null; listening = false; render(); }
 
   function startRec() {
     if (!SR || !micOn || speaking || rec || needsTap) return;
+    applyAudioSession();
     const r = new SR();
     r.lang = settings.lang;
     r.continuous = settings.mode === 'continuous';
     r.interimResults = !!settings.fast;
     r.maxAlternatives = 3;
+    const info = { n: ++sessCounter, created: performance.now(), start: 0, started: false,
+      audio: false, sound: false, speech: false, results: 0, abortAt: 0, noAudioFlag: false };
+    r._info = info;
     const handled = new Set();
     let speechStartAt = 0;
-    r.onstart = () => { listening = true; stats.sessions++; render(); };
-    r.onspeechstart = () => { speechStartAt = performance.now(); };
+    r.onstart = () => {
+      info.started = true; info.start = performance.now();
+      if (r !== rec) return;
+      listening = true; stats.sessions++;
+      log(`Sitzung ${info.n} gestartet · Audio-Sitzung ${asType()}`, 'dim');
+      render();
+    };
+    r.onaudiostart = () => { info.audio = true; };
+    r.onsoundstart = () => { info.sound = true; };
+    r.onspeechstart = () => { info.speech = true; speechStartAt = performance.now(); };
     r.onresult = (e) => {
+      info.results++;
+      if (r !== rec || r._stopping) return;
       for (let i = e.resultIndex; i < e.results.length; i++) {
         if (handled.has(i)) continue;
         const res = e.results[i];
@@ -391,7 +441,6 @@
           const ms = speechStartAt ? Math.round(performance.now() - speechStartAt) : null;
           stats.cmds++;
           log(`„${heard.trim()}" → ${cmd.label}` + (ms !== null ? ` · ${ms} ms ab Sprechbeginn` : '') + (res.isFinal ? '' : ' · Zwischenergebnis'), 'ok');
-          try { r.abort(); } catch (err) { /* egal */ }
           handleCommand(cmd, 'voice');
           return;
         }
@@ -419,11 +468,13 @@
       render();
     };
     r.onend = () => {
-      if (rec === r) rec = null;
-      listening = false;
-      lastEndAt = Date.now();
+      const dur = info.start ? ((performance.now() - info.start) / 1000).toFixed(1) : '?';
+      log(`Sitzung ${info.n} beendet nach ${dur} s · Mikrofon-Ton ${info.audio ? 'ja' : 'NEIN'} · Geräusch ${info.sound ? 'ja' : 'nein'} · Sprache ${info.speech ? 'ja' : 'nein'} · Ergebnisse ${info.results}`, info.audio ? 'dim' : 'warn');
+      if (rec !== r) return;
+      rec = null; listening = false; lastEndAt = Date.now();
       render();
-      scheduleRestart();
+      const waiters = recEndWaiters; recEndWaiters = [];
+      if (waiters.length) waiters.forEach((f) => f()); else scheduleRestart();
     };
     rec = r;
     try {
@@ -440,48 +491,107 @@
     const delay = settings.gap + Math.min(errStreak * 500, 3000);
     restartTimer = setTimeout(() => { restartTimer = null; startRec(); }, delay);
   }
-  // Sicherheitsnetz, falls ein Ende-Ereignis verloren geht
+  // Sicherheitsnetz: hängende Sitzungen erkennen und verlorene Ende-Ereignisse auffangen
   setInterval(() => {
-    if (micOn && !rec && !speaking && !needsTap && !restartTimer && Date.now() - lastEndAt > 3000) {
+    const now = performance.now();
+    if (rec && rec._info) {
+      const info = rec._info;
+      if (!info.started) {
+        if (now - info.created > 5000) { log(`Sitzung ${info.n}: Start-Ereignis kam nicht – verworfen`, 'err'); stats.stuck++; dropRec(); scheduleRestart(); }
+        return;
+      }
+      const age = now - info.start;
+      if (!info.audio && !info.noAudioFlag && age > 4000) { info.noAudioFlag = true; log(`Sitzung ${info.n}: nach 4 s noch kein Ton vom Mikrofon`, 'warn'); }
+      const limit = settings.mode === 'short' ? 15000 : 90000;
+      if (!info.abortAt && age > limit) {
+        info.abortAt = now; stats.stuck++;
+        log(`Sitzung ${info.n} läuft seit ${Math.round(age / 1000)} s ohne Ende – Abbruch`, 'warn');
+        try { rec.abort(); } catch (e) { /* egal */ }
+      } else if (info.abortAt && now - info.abortAt > 3000) {
+        log(`Sitzung ${info.n} reagiert nicht – verworfen`, 'err');
+        dropRec(); scheduleRestart();
+      }
+    } else if (micOn && !speaking && !needsTap && !restartTimer && Date.now() - lastEndAt > 3000) {
       stats.watchdog++;
       log('Watchdog: Erkennung neu gestartet', 'warn');
       startRec();
     }
-  }, 1500);
+  }, 1000);
 
   // ---------- Sprachausgabe ----------
   let voices = [], voice = null, speakToken = 0;
+  const HAS_TTS = 'speechSynthesis' in window;
   function speak(text) {
     $('#spoken').textContent = text;
-    if (!('speechSynthesis' in window)) return;
+    if (!HAS_TTS) return;
     const token = ++speakToken;
     speaking = true;
     clearTimeout(restartTimer); restartTimer = null;
-    if (rec) { try { rec.abort(); } catch (e) { /* egal */ } }
     render();
-    speechSynthesis.cancel();
+    if (rec) {
+      // Erst das Mikrofon sauber beenden, dann sprechen
+      const r0 = rec;
+      let fired = false;
+      const go = () => {
+        if (fired) return;
+        fired = true;
+        setTimeout(() => sayNow(text, token), settings.preDelay);
+      };
+      recEndWaiters.push(go);
+      setTimeout(() => {
+        if (fired) return;
+        log('Mikrofon hat nach 1 s nicht beendet – Ansage trotzdem', 'warn');
+        if (rec === r0) { recEndWaiters = recEndWaiters.filter((f) => f !== go); dropRec(); }
+        go();
+      }, 1000);
+      r0._stopping = true;
+      try { settings.stopMode === 'abort' ? r0.abort() : r0.stop(); } catch (e) { /* egal */ }
+    } else if (!micOn || settings.preDelay === 0) {
+      sayNow(text, token); // direkt, damit ein Tippen als Freigabe zählt
+    } else {
+      setTimeout(() => sayNow(text, token), settings.preDelay);
+    }
+  }
+  function sayNow(text, token) {
+    if (token !== speakToken) return;
+    const s = window.speechSynthesis;
+    if (s.speaking || s.pending) { log('Vorherige Ansage läuft noch – cancel()', 'dim'); s.cancel(); }
+    if (s.paused) { log('Sprachausgabe war pausiert – resume()', 'dim'); s.resume(); }
+    applyAudioSession();
     const u = new SpeechSynthesisUtterance(text);
     if (voice) { u.voice = voice; u.lang = voice.lang; } else { u.lang = 'de-DE'; }
     u.rate = settings.rate;
+    const t0 = performance.now();
+    let started = false;
+    stats.tts++;
     const finish = (why) => {
       if (token !== speakToken) return;
       clearTimeout(fallback);
       speakToken++;
       speaking = false;
-      if (why === 'timeout') { stats.ttsTimeouts++; log('Sprachausgabe: Ende-Ereignis kam nicht (Timeout)', 'warn'); }
+      if (why === 'timeout') { stats.ttsTimeouts++; log('Ansage: Ende-Ereignis kam nicht (Timeout)', 'warn'); }
       render();
       scheduleRestart();
     };
-    u.onend = () => finish('end');
+    u.onstart = () => { started = true; log(`Ansage startet nach ${Math.round(performance.now() - t0)} ms · Audio-Sitzung ${asType()}`, 'dim'); };
+    u.onend = () => {
+      const ms = Math.round(performance.now() - t0);
+      const suspicious = !started || ms < 400;
+      if (!started) stats.ttsNoStart++;
+      if (ms < 400) stats.ttsShort++;
+      log(`Ansage beendet nach ${ms} ms` + (started ? '' : ' · ohne Start-Ereignis') + (ms < 400 ? ' · verdächtig kurz' : ''), suspicious ? 'warn' : 'dim');
+      finish('end');
+    };
     u.onerror = (e) => {
-      if (e.error !== 'interrupted' && e.error !== 'canceled') log('Sprachausgabe-Fehler: ' + e.error, 'err');
+      stats.ttsErrors++;
+      log(`Ansage-Fehler: ${e.error} nach ${Math.round(performance.now() - t0)} ms`, 'err');
       finish('error');
     };
     const fallback = setTimeout(() => finish('timeout'), 2500 + text.length * 110 / settings.rate);
-    speechSynthesis.speak(u);
+    s.speak(u);
   }
   function loadVoices() {
-    if (!('speechSynthesis' in window)) return;
+    if (!HAS_TTS) return;
     voices = speechSynthesis.getVoices().filter((v) => /^de/i.test(v.lang));
     voices.sort((a, b) => (/de-CH/i.test(b.lang) - /de-CH/i.test(a.lang)) || a.name.localeCompare(b.name));
     voice = voices.find((v) => v.voiceURI === settings.voiceURI)
@@ -514,8 +624,8 @@
     }
   }
   document.addEventListener('visibilitychange', () => {
+    log('Seite ' + (document.visibilityState === 'visible' ? 'wieder sichtbar' : 'im Hintergrund'), 'dim');
     if (document.visibilityState === 'visible' && micOn) {
-      log('Seite wieder sichtbar', 'dim');
       requestWake();
       scheduleRestart();
     }
@@ -529,11 +639,16 @@
       return;
     }
     micOn = true; needsTap = false; paused = false; errStreak = 0;
-    // Sprachausgabe auf dem iPhone innerhalb des Tippens freischalten, ohne die Erkennung zu stören
-    if ('speechSynthesis' in window) {
-      const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u);
+    log(`Mikrofon an · ${settings.lang} · ${settings.mode === 'short' ? 'kurze Sitzungen' : 'dauerhaft'} · Schnellreaktion ${settings.fast ? 'an' : 'aus'} · beenden mit ${settings.stopMode}() · Audio-Sitzung ${settings.audioSession}`, 'dim');
+    applyAudioSession();
+    // Sprachausgabe auf dem iPhone innerhalb des Tippens freischalten
+    if (HAS_TTS) {
+      const u = new SpeechSynthesisUtterance(' ');
+      u.volume = 0;
+      u.onend = () => log('Freischalt-Ansage beendet', 'dim');
+      u.onerror = (e) => log('Freischalt-Ansage Fehler: ' + e.error, 'warn');
+      speechSynthesis.speak(u);
     }
-    log(`Mikrofon an · ${settings.lang} · ${settings.mode === 'short' ? 'kurze Sitzungen' : 'dauerhaft'} · Schnellreaktion ${settings.fast ? 'an' : 'aus'}`, 'dim');
     requestWake();
     startRec();
     $('#spoken').textContent = 'Ich höre zu. Sag „Start".';
@@ -542,8 +657,9 @@
   function micStop() {
     micOn = false; needsTap = false; paused = false;
     clearTimeout(restartTimer); restartTimer = null;
-    if (rec) { try { rec.abort(); } catch (e) { /* egal */ } }
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    recEndWaiters = [];
+    if (rec) { try { rec.abort(); } catch (e) { /* egal */ } rec = null; listening = false; }
+    if (HAS_TTS) speechSynthesis.cancel();
     speakToken++; speaking = false;
     if (wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
     log('Mikrofon aus', 'dim');
@@ -554,9 +670,9 @@
   function render() {
     const st = $('#status');
     let text = 'Mikro aus', cls = 'pill';
-    if (micOn) {
+    if (speaking) { text = 'spricht'; cls += ' speaking'; }
+    else if (micOn) {
       if (needsTap) { text = 'Tippen nötig'; cls += ' attention'; }
-      else if (speaking) { text = 'spricht'; cls += ' speaking'; }
       else if (paused) { text = 'pausiert'; cls += ' attention'; }
       else if (listening) { text = 'hört zu'; cls += ' listening'; }
       else { text = 'startet …'; }
@@ -583,14 +699,15 @@
     $('#pos').textContent = `Als Nächstes: Reihe ${pos.row + 1}, Masche ${stitchNo(pos.row, pos.cell) + 1} · ${settings.x} Maschen pro Schritt` + (paused ? ' · pausiert' : '');
     $('#s-cmds').textContent = stats.cmds;
     $('#s-miss').textContent = stats.miss;
-    $('#s-err').textContent = stats.errors;
+    $('#s-err').textContent = stats.errors + stats.ttsErrors;
   }
   const isStandalone = () => window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
   function renderCaps() {
     const items = [
       ['Spracherkennung', !!SR],
-      ['Sprachausgabe', 'speechSynthesis' in window],
+      ['Sprachausgabe', HAS_TTS],
       ['Deutsche Stimmen', voices.length ? voices.length + ' gefunden' : false],
+      ['Audio-Sitzung steuerbar', HAS_AS ? 'ja · ' + asType() : false],
       ['Bildschirm wach halten', 'wakeLock' in navigator],
       ['Geöffnet als Home-Bildschirm-App', isStandalone()]
     ];
@@ -611,20 +728,20 @@
   function log(msg, cls) {
     const ts = new Date().toTimeString().slice(0, 8);
     LOG.push({ ts, msg, cls: cls || '' });
-    if (LOG.length > 800) LOG.shift();
+    if (LOG.length > 1500) LOG.shift();
     const el = $('#log');
     const div = document.createElement('div');
     div.className = cls || '';
     div.textContent = `${ts}  ${msg}`;
     el.insertBefore(div, el.firstChild);
-    while (el.childNodes.length > 150) el.removeChild(el.lastChild);
+    while (el.childNodes.length > 200) el.removeChild(el.lastChild);
   }
   function logText() {
     return [
-      `Strick-Sprachtest · ${new Date().toLocaleString('de-CH')}`,
+      `Strick-Sprachtest ${VERSION} · ${new Date().toLocaleString('de-CH')}`,
       `Gerät: ${navigator.userAgent}`,
-      `Home-Bildschirm-App: ${isStandalone() ? 'ja' : 'nein'}`,
-      `Einstellungen: Sprache ${settings.lang} · Stimme ${voice ? voice.name + ' (' + voice.lang + ')' : 'Standard'} · Tempo ${settings.rate} · X ${settings.x} · Modus ${settings.mode === 'short' ? 'kurze Sitzungen' : 'dauerhaft'} · Schnellreaktion ${settings.fast ? 'an' : 'aus'} · Pause nach Ansage ${settings.gap} ms`,
+      `Home-Bildschirm-App: ${isStandalone() ? 'ja' : 'nein'} · Audio-Sitzung steuerbar: ${HAS_AS ? 'ja' : 'nein'}`,
+      `Einstellungen: Sprache ${settings.lang} · Stimme ${voice ? voice.name + ' (' + voice.lang + ')' : 'Standard'} · Tempo ${settings.rate} · X ${settings.x} · Modus ${settings.mode === 'short' ? 'kurze Sitzungen' : 'dauerhaft'} · Schnellreaktion ${settings.fast ? 'an' : 'aus'} · beenden mit ${settings.stopMode}() · Wartezeit vor Ansage ${settings.preDelay} ms · Pause nach Ansage ${settings.gap} ms · Audio-Sitzung ${settings.audioSession}`,
       `Statistik: ${JSON.stringify(stats)}`,
       '',
       ...LOG.map((e) => `${e.ts} ${e.msg}`)
@@ -649,16 +766,27 @@
 
   // ---------- Einstellungen ----------
   function bindSettings() {
-    const lang = $('#set-lang'), rate = $('#set-rate'), x = $('#set-x'), mode = $('#set-mode'), fast = $('#set-fast'), gap = $('#set-gap');
-    lang.value = settings.lang; rate.value = settings.rate; x.value = settings.x; mode.value = settings.mode; fast.checked = settings.fast; gap.value = settings.gap;
-    const labels = () => { $('#rate-val').textContent = Number(settings.rate).toFixed(2) + '×'; $('#gap-val').textContent = settings.gap + ' ms'; };
+    const lang = $('#set-lang'), rate = $('#set-rate'), x = $('#set-x'), mode = $('#set-mode'), fast = $('#set-fast'),
+      gap = $('#set-gap'), pre = $('#set-predelay'), stop = $('#set-stop'), audio = $('#set-audio');
+    lang.value = settings.lang; rate.value = settings.rate; x.value = settings.x; mode.value = settings.mode;
+    fast.checked = settings.fast; gap.value = settings.gap; pre.value = settings.preDelay; stop.value = settings.stopMode;
+    audio.value = settings.audioSession;
+    if (!HAS_AS) { audio.disabled = true; audio.options[0].textContent = 'Auf diesem Gerät nicht verfügbar'; }
+    const labels = () => {
+      $('#rate-val').textContent = Number(settings.rate).toFixed(2) + '×';
+      $('#gap-val').textContent = settings.gap + ' ms';
+      $('#predelay-val').textContent = settings.preDelay + ' ms';
+    };
     labels();
-    const restartRec = () => { if (rec) { try { rec.abort(); } catch (e) { /* egal */ } } };
+    const restartRec = () => { if (rec && !speaking) { try { rec.abort(); } catch (e) { /* egal */ } } };
     lang.addEventListener('change', () => { settings.lang = lang.value; persist(); log('Sprache: ' + settings.lang, 'dim'); restartRec(); });
     mode.addEventListener('change', () => { settings.mode = mode.value; persist(); log('Modus: ' + mode.options[mode.selectedIndex].text, 'dim'); restartRec(); });
     fast.addEventListener('change', () => { settings.fast = fast.checked; persist(); log('Schnellreaktion ' + (settings.fast ? 'an' : 'aus'), 'dim'); restartRec(); });
+    stop.addEventListener('change', () => { settings.stopMode = stop.value; persist(); log('Mikrofon beenden mit ' + settings.stopMode + '()', 'dim'); });
+    audio.addEventListener('change', () => { settings.audioSession = audio.value; persist(); log('Audio-Sitzung gewählt: ' + settings.audioSession, 'dim'); applyAudioSession(); renderCaps(); restartRec(); });
     rate.addEventListener('input', () => { settings.rate = Number(rate.value); labels(); persist(); });
     gap.addEventListener('input', () => { settings.gap = Number(gap.value); labels(); persist(); });
+    pre.addEventListener('input', () => { settings.preDelay = Number(pre.value); labels(); persist(); });
     x.addEventListener('change', () => {
       const v = Math.max(1, Math.min(30, parseInt(x.value, 10) || 6));
       settings.x = v; x.value = v; persist(); render(); log('X = ' + v, 'dim');
@@ -675,6 +803,10 @@
   const LABELS = { next: 'Weiter', again: 'Nochmal', back: 'Zurück' };
   $('#mic').addEventListener('click', () => (micOn ? micStop() : micStart()));
   $('#tapresume').addEventListener('click', () => { needsTap = false; errStreak = 0; log('Tippen: Erkennung neu gestartet', 'dim'); startRec(); render(); });
+  $('#ttstest').addEventListener('click', () => {
+    log('Tontest (Mikrofon ' + (micOn ? 'an' : 'aus') + ')', 'dim');
+    speak('Tontest. Wenn du das hörst, funktioniert die Sprachausgabe.');
+  });
   document.querySelectorAll('[data-cmd]').forEach((b) => {
     b.addEventListener('click', () => handleCommand({ type: b.dataset.cmd, label: LABELS[b.dataset.cmd] }, 'tap'));
   });
@@ -694,12 +826,12 @@
   });
 
   // ---------- Start ----------
-  if (!saved.settings) $('#howto').open = true;
+  $('#howto').open = true;
   bindSettings();
-  if ('speechSynthesis' in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+  if (HAS_TTS) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
   renderCaps();
   render();
-  log(`Seite geladen · Home-Bildschirm-App: ${isStandalone() ? 'ja' : 'nein'} · Spracherkennung: ${SR ? 'vorhanden' : 'fehlt'}`, 'dim');
+  log(`Seite geladen · ${VERSION} · Home-Bildschirm-App: ${isStandalone() ? 'ja' : 'nein'} · Spracherkennung: ${SR ? 'vorhanden' : 'fehlt'} · Audio-Sitzung steuerbar: ${HAS_AS ? 'ja (' + asType() + ')' : 'nein'}`, 'dim');
 })();
 </script>
 </body>
