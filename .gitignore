@@ -1,0 +1,13 @@
+# Strickanleitungen sind urheberrechtlich geschützt: Anleitungen, Fotos und
+# erkannte Muster kommen nie in dieses öffentliche Repo.
+*.pdf
+*.jpg
+*.jpeg
+*.heic
+*.webp
+/private/
+
+# API-Schlüssel und lokale Konfiguration nie committen
+*.key
+.env
+.env.*
