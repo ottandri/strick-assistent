@@ -200,6 +200,26 @@
   .legende .sy.breit { width: 64px; }
   .legende .sy svg { width: 100%; height: 70%; }
   details.card > summary { font-weight: 700; cursor: pointer; }
+  /* Sprachbox (Ideen) und Listen mit Löschknopf */
+  #app { padding-bottom: 70px; }
+  .fab {
+    position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 5;
+    width: 56px; height: 56px; border-radius: 50%; border: 0; padding: 0; background: var(--accent); color: var(--accent-text);
+    font-size: 25px; box-shadow: 0 6px 18px rgba(0, 0, 0, .28); cursor: pointer; display: flex; align-items: center; justify-content: center; touch-action: manipulation;
+  }
+  .fab[hidden], .fab-zahl[hidden] { display: none; }
+  .fab-zahl {
+    position: absolute; top: -3px; right: -3px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 99px;
+    background: var(--text); color: var(--bg); font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+  }
+  .liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .liste li { display: flex; gap: 6px; align-items: center; background: var(--bg); border-radius: 10px; padding: 4px 4px 4px 12px; font-size: 15px; }
+  .liste li div { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; padding: 4px 0; }
+  .liste li small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .xbtn { appearance: none; -webkit-appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 17px; cursor: pointer; min-width: 40px; min-height: 40px; border-radius: 10px; flex: none; }
+  .xbtn:hover { background: var(--chip); color: var(--err); }
+  .namenzeile { display: flex; gap: 8px; }
+  .namenzeile input { flex: 1; min-width: 0; }
   .sm-log { max-height: 280px; overflow: auto; margin: 0; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
 </head>
@@ -211,9 +231,10 @@
 <div id="app"><main><p class="empty">Lädt …</p></main></div>
 <dialog id="dlg"></dialog>
 <div id="meldung" role="status" aria-live="polite"></div>
+<button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's2';
+const VERSION = 's3';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -231,11 +252,15 @@ const STANDARD_X = 6;
 const STATUS = { offen: 'Offen', arbeit: 'In Arbeit', fertig: 'Fertig' };
 const TEIL_VORSCHLAEGE = ['Rückenteil', 'Vorderteil', 'Linkes Vorderteil', 'Rechtes Vorderteil', 'Ärmel', 'Kragen', 'Bündchen', 'Blende', 'Kapuze', 'Tasche', 'Mütze', 'Schal', 'Socke', 'Handschuh'];
 const DOPPELT = /ärmel|socke|handschuh|stulpe|fäustling/i;
+const EIGEN_NAME = '__eigen__';
+const IDEEN_MAX = 25, IDEE_ZEICHEN = 5000;
 
 const K_LOKAL = 'strick-daten-lokal';
+const K_NUTZER_LOKAL = 'strick-nutzer-lokal';
 const K_LETZTER = 'strick-letzter-nutzer';
 const K_AZURE = 'strick-azure';
 const kCache = uid => 'strick-cache-' + uid;
+const kNutzer = uid => 'strick-nutzer-' + uid;
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -252,10 +277,13 @@ const S = {
   user: null,       // { uid, email }
   verbunden: null,  // null = noch unbekannt
   projekte: {},
-  lokalAngebot: 0   // Projekte aus der Zeit vor dem Abgleich, die übernommen werden können
+  lokalAngebot: 0,  // Projekte aus der Zeit vor dem Abgleich, die übernommen werden können
+  nutzerRoh: {},    // users/<uid>/ideen und users/<uid>/einstellungen, wie abgeglichen
+  nutzer: null      // dasselbe normalisiert, siehe normNutzer
 };
 let sync = null;
 let unsubWatch = null;
+let unsubNutzer = [];
 
 // ---------- Datenmodell ----------
 const istObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -307,6 +335,28 @@ function normProjekte(v) {
   return out;
 }
 // Leere Werte weglassen: Firebase speichert weder null noch leere Objekte.
+// Daten neben den Projekten: gesammelte Ideen (Sprachbox) und Einstellungen wie die Teil-Namen.
+function normNutzer(v) {
+  v = istObj(v) ? v : {};
+  const ideen = {};
+  if (istObj(v.ideen)) for (const [id, i] of Object.entries(v.ideen)) {
+    if (istObj(i) && txt(i.text).trim()) ideen[id] = { text: i.text.slice(0, IDEE_ZEICHEN), erstellt: zahl(i.erstellt, 0, 9e15, 0), wo: txt(i.wo) };
+  }
+  const e = istObj(v.einstellungen) ? v.einstellungen : {};
+  const teilnamen = {};
+  if (istObj(e.teilnamen)) for (const [id, x] of Object.entries(e.teilnamen)) {
+    if (istObj(x) && txt(x.name).trim()) teilnamen[id] = { name: x.name.trim().slice(0, 60), n: zahl(x.n, 0, 9e15, 0) };
+  }
+  return { ideen, einstellungen: { teilnamenGesetzt: e.teilnamenGesetzt === true, teilnamen } };
+}
+S.nutzer = normNutzer({});
+// Teil-Namen für die Auswahl beim Anlegen. Bis zur ersten Änderung gilt die Standardliste.
+function teilNamen() {
+  const e = S.nutzer.einstellungen;
+  if (!e.teilnamenGesetzt) return TEIL_VORSCHLAEGE.map((name, i) => ({ id: 'std' + i, name }));
+  return Object.entries(e.teilnamen).sort((a, b) => a[1].n - b[1].n || (a[0] < b[0] ? -1 : 1)).map(([id, x]) => ({ id, name: x.name }));
+}
+
 function ohneLeere(v) {
   if (Array.isArray(v)) return v.map(ohneLeere);
   if (!istObj(v)) return v;
@@ -501,7 +551,8 @@ function rumpfSatz(pl, s) {
     teile.push(ZEICHEN[a].sag(n));
     i += n;
   }
-  const t = teile.join(', ');
+  // "und" vor dem letzten Glied klingt gesprochen wie eine Aufzählung statt wie eine Liste (Rückmeldung 15.12.2026)
+  const t = teile.length > 1 ? teile.slice(0, -1).join(', ') + ' und ' + teile[teile.length - 1] : teile[0];
   return t.charAt(0).toUpperCase() + t.slice(1) + '.';
 }
 const mmText = s => s.replace(/(\d)\s*mm\b/g, '$1 Millimeter');
@@ -517,30 +568,38 @@ function woSatz(pl, s) {
   return a === b ? `Masche ${a} von ${rm.total}.` : `Masche ${a} bis ${b} von ${rm.total}.`;
 }
 const abSatz = (rm, k) => `Weiter ab Masche ${rm.vor[k] + 1} von ${rm.total}.`;
+// Eine Ansage besteht aus "Stücken": Jedes Stück ist eine Tonaufnahme. Was beim Stricken immer zusammen
+// gesagt wird, ist seit s3 ein einziges Stück: Abschnittswechsel, Reihenkopf und die ersten Maschen einer
+// Reihe, ebenso die letzten Maschen mit "Reihenende." Ingrid spricht das in einem Zug, statt einzelne
+// Aufnahmen mit Lücken aneinanderzureihen (Rückmeldung "abgehackt", 15.12.2026). Seltene Ansagen
+// (Wo bin ich, Gehe zu, Nochmal mitten in der Reihe) bleiben aus Einzelstücken, sonst bräuchte jede
+// Reihe ein Vielfaches an Aufnahmen.
+const stueck = (...saetze) => saetze.filter(Boolean).join(' ');
+function schrittStueck(pl, s, abschnitt) {
+  return stueck(abschnitt && s.a === 0 ? abschnittSatz(pl, s.r) : null, s.a === 0 ? kopfSatz(pl, s.r) : null,
+    rumpfSatz(pl, s), s.e === pl.reihen[s.r].e.length ? `${reiheOderRunde(pl)}nende.` : null);
+}
 function schrittSaetze(pl, s, kopf, abschnitt) {
-  const out = [];
-  if (abschnitt && s.a === 0) { const a = abschnittSatz(pl, s.r); if (a) out.push(a); }
-  if (kopf || s.a === 0) out.push(kopfSatz(pl, s.r));
-  out.push(rumpfSatz(pl, s));
-  if (s.e === pl.reihen[s.r].e.length) out.push(`${reiheOderRunde(pl)}nende.`);
-  return out;
+  return kopf && s.a > 0 ? [kopfSatz(pl, s.r), schrittStueck(pl, s, false)] : [schrittStueck(pl, s, abschnitt)];
 }
+const ANFANG_WEITER = stueck('Anfang der Strickschrift.', 'Sag Weiter.');
+const NICHTS_WEITER = stueck('Noch nichts angesagt.', 'Sag Weiter.');
+const nichtDa = pl => stueck(`Diese ${reiheOderRunde(pl)} gibt es nicht.`, `Die Strickschrift hat ${pl.R} ${reiheOderRunde(pl)}n.`);
 function festeSaetze(pl) {
-  const W = reiheOderRunde(pl);
-  return ['Ende der Strickschrift.', 'Noch nichts angesagt.', 'Sag Weiter.', 'Anfang der Strickschrift.', 'Zurück.',
-    `Diese ${W} gibt es nicht.`, `Die Strickschrift hat ${pl.R} ${W}n.`, 'Pause. Sag Start, um weiterzumachen.', `${W}nende.`, `${W}nanfang.`];
+  return ['Ende der Strickschrift.', NICHTS_WEITER, ANFANG_WEITER, 'Sag Weiter.', 'Zurück.', nichtDa(pl),
+    'Pause. Sag Start, um weiterzumachen.', `${reiheOderRunde(pl)}nanfang.`];
 }
-// Ansage-Prüfung: alle Sätze, die beim Stricken dieses Teils vorkommen können.
+// Ansage-Prüfung: alle Stücke, die beim Stricken dieses Teils vorkommen können.
+// Muss zu smBefehl und woSaetze passen: Jedes Stück, das dort entsteht, muss hier aufgezählt sein.
 function alleSaetze(pl, t, nr) {
   const set = new Set(festeSaetze(pl));
   set.add(`${teilName(t, nr)}.`);
   for (let r = 1; r <= pl.R; r++) {
     const rm = pl.reihen[r];
     set.add(kopfSatz(pl, r));
-    const a = abschnittSatz(pl, r);
-    if (a) set.add(a);
     for (const s of rm.schritte) {
-      set.add(rumpfSatz(pl, s));
+      set.add(schrittStueck(pl, s, false));
+      if (s.a === 0) set.add(schrittStueck(pl, s, true));
       set.add(woSatz(pl, s));
       if (s.a > 0) set.add(abSatz(rm, s.a));
     }
@@ -583,6 +642,47 @@ function aendern(updates) {
   }
   return true;
 }
+// Wie aendern, aber für users/<uid>/ideen und users/<uid>/einstellungen.
+// updates: { 'ideen/<id>': {...}, 'einstellungen/teilnamen/<id>': null, ... }
+function nutzerAendern(updates) {
+  if (S.modus !== 'lokal' && S.modus !== 'online') { melde('Gerade kann nichts gespeichert werden.', 'err'); return false; }
+  const u = {};
+  for (const [p, v] of Object.entries(updates)) {
+    if (!/^(ideen|einstellungen)\//.test(p)) throw new Error('Falscher Pfad: ' + p);
+    u[p] = v === undefined || v === '' ? null : v;
+  }
+  for (const [p, v] of Object.entries(u)) setPfad(S.nutzerRoh, p, v);
+  S.nutzer = normNutzer(S.nutzerRoh);
+  LS.set(S.modus === 'online' ? kNutzer(S.user.uid) : K_NUTZER_LOKAL, S.nutzerRoh);
+  render();
+  if (S.modus === 'online') {
+    sync.updateNutzer(S.user.uid, u).catch(e => melde('Speichern im Abgleich fehlgeschlagen' + (e && e.code ? ` (${e.code})` : '') + '.', 'err'));
+  }
+  return true;
+}
+function nutzerGeaendert() {
+  renderIdeeBtn();
+  const a = document.activeElement;
+  if (route().seite === 'einstellungen' && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) render();
+}
+// Beim ersten Ändern wird die Standardliste festgeschrieben, danach gilt nur noch die eigene.
+function teilNamenBasis() {
+  if (S.nutzer.einstellungen.teilnamenGesetzt) return {};
+  const u = { 'einstellungen/teilnamenGesetzt': true };
+  TEIL_VORSCHLAEGE.forEach((name, i) => { u[`einstellungen/teilnamen/std${i}`] = { name, n: i }; });
+  return u;
+}
+function teilnameHinzu(name) {
+  name = String(name || '').trim().slice(0, 60);
+  if (!name || teilNamen().some(x => x.name.toLowerCase() === name.toLowerCase())) return false;
+  return nutzerAendern({ ...teilNamenBasis(), [`einstellungen/teilnamen/${neueId()}`]: { name, n: Date.now() } });
+}
+function teilnameLoeschen(id) {
+  const x = teilNamen().find(y => y.id === id);
+  if (!x) return;
+  nutzerAendern({ ...teilNamenBasis(), [`einstellungen/teilnamen/${id}`]: null });
+  melde(`«${x.name}» ist nicht mehr in der Liste.`);
+}
 
 // ---------- Firebase ----------
 async function firebaseAdapter() {
@@ -601,7 +701,10 @@ async function firebaseAdapter() {
     resetPassword: email => A.sendPasswordResetEmail(auth, email),
     watch: (uid, cb, err) => D.onValue(basis(uid), snap => cb(snap.val()), err),
     onConnected: cb => D.onValue(D.ref(db, '.info/connected'), snap => cb(snap.val() === true)),
-    update: (uid, updates) => D.update(basis(uid), updates)
+    update: (uid, updates) => D.update(basis(uid), updates),
+    // teil: 'ideen' oder 'einstellungen'; updates mit Pfaden ab users/<uid>
+    watchNutzer: (uid, teil, cb, err) => D.onValue(D.ref(db, `users/${uid}/${teil}`), snap => cb(snap.val()), err),
+    updateNutzer: (uid, updates) => D.update(D.ref(db, 'users/' + uid), updates)
   };
 }
 
@@ -620,6 +723,8 @@ async function start() {
   if (!sync) {
     S.modus = 'lokal';
     S.projekte = normProjekte(LS.get(K_LOKAL));
+    S.nutzerRoh = LS.get(K_NUTZER_LOKAL) || {};
+    S.nutzer = normNutzer(S.nutzerRoh);
     render();
     return;
   }
@@ -629,12 +734,22 @@ async function start() {
   sync.onConnected(c => { S.verbunden = c; renderStatus(); });
   sync.init(u => {
     if (unsubWatch) { unsubWatch(); unsubWatch = null; }
+    unsubNutzer.forEach(f => f());
+    unsubNutzer = [];
     S.user = u;
+    S.nutzerRoh = u ? LS.get(kNutzer(u.uid)) || {} : {};
+    S.nutzer = normNutzer(S.nutzerRoh);
     if (!u) { S.modus = 'anmelden'; S.projekte = {}; render(); return; }
     S.modus = 'online';
     LS.set(K_LETZTER, u.uid);
     S.projekte = normProjekte(LS.get(kCache(u.uid)));
     render();
+    unsubNutzer = ['ideen', 'einstellungen'].map(teil => sync.watchNutzer(u.uid, teil, val => {
+      S.nutzerRoh[teil] = val;
+      S.nutzer = normNutzer(S.nutzerRoh);
+      LS.set(kNutzer(u.uid), S.nutzerRoh);
+      nutzerGeaendert();
+    }, err => melde('Lesen aus dem Abgleich fehlgeschlagen' + (err && err.code ? ` (${err.code})` : '') + '.', 'err')));
     let erstes = true;
     unsubWatch = sync.watch(u.uid, val => {
       S.projekte = normProjekte(val);
@@ -757,8 +872,25 @@ function htmlEinstellungen() {
   h += `<section class="card"><h2>Azure-Schlüssel</h2>
     <p class="${hatKey ? 'oktext' : 'errtext'}">${hatKey ? `✓ Auf diesem Gerät gespeichert (endet auf <span style="white-space:nowrap">…${esc(String(az.key).slice(-4))})</span>` : 'Fehlt auf diesem Gerät. Ohne Schlüssel gibt es keine Ansagen.'}</p>
     <div><button class="btn small${hatKey ? '' : ' primary'}" data-act="azure-dialog">${hatKey ? 'Schlüssel ändern' : 'Schlüssel eingeben'}</button></div></section>`;
+
+  const namen = teilNamen();
+  h += `<section class="card"><h2>Teil-Namen</h2>
+    <p class="hint">Diese Namen stehen beim Anlegen eines Teils zur Auswahl. Sie gelten auf allen deinen Geräten.</p>
+    <ul class="liste">${namen.map(x => `<li><div>${esc(x.name)}</div><button class="xbtn" data-act="teilname-weg" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">✕</button></li>`).join('')}</ul>
+    <form id="teilnameform" class="namenzeile" autocomplete="off"><input type="text" name="neu" maxlength="60" placeholder="Neuer Name" aria-label="Neuer Teil-Name" required><button class="btn small">Hinzufügen</button></form>
+  </section>`;
   h += `<p class="small">Strick-Assistent ${VERSION}</p>`;
   return `<main>${h}</main>`;
+}
+function bindEinstellungen() {
+  const f = $('#teilnameform');
+  if (f) f.addEventListener('submit', e => {
+    e.preventDefault();
+    const name = f.neu.value.trim();
+    if (!name) return;
+    if (teilNamen().some(x => x.name.toLowerCase() === name.toLowerCase())) { melde(`«${name}» steht schon in der Liste.`, 'err'); return; }
+    if (teilnameHinzu(name)) melde(`«${name}» hinzugefügt.`);
+  });
 }
 
 function htmlAnmelden() {
@@ -781,9 +913,10 @@ function render() {
   const r = route();
   const smKey = r.seite === 'stricken' && S.modus !== 'anmelden' ? `${r.pid}/${r.tid}/${r.s}` : null;
   if (SM.key && SM.key !== smKey) smBeenden();
+  renderIdeeBtn();
   if (S.modus === 'anmelden') { app.innerHTML = htmlAnmelden(); bindAnmelden(); return; }
   if (smKey) { SM.key = smKey; app.innerHTML = htmlStricken(); bindStricken(); }
-  else if (r.seite === 'einstellungen') app.innerHTML = htmlEinstellungen();
+  else if (r.seite === 'einstellungen') { app.innerHTML = htmlEinstellungen(); bindEinstellungen(); }
   else if (r.seite === 'projekt' && S.projekte[r.pid]) app.innerHTML = htmlProjekt(r.pid);
   else if (r.seite === 'projekt' && S.modus === 'start') app.innerHTML = `<main>${kopf('Strick-Assistent', '#/')}<p class="empty">Lädt …</p></main>`;
   else if (r.seite === 'projekt') app.innerHTML = `<main>${kopf('Nicht gefunden', '#/')}<p class="empty">Dieses Projekt gibt es nicht mehr.</p></main>`;
@@ -830,7 +963,7 @@ function bindAnmelden() {
 async function abmelden() {
   if (!confirm('Abmelden? Auf diesem Gerät erscheinen deine Projekte erst nach der nächsten Anmeldung wieder.')) return;
   const uid = S.user && S.user.uid;
-  if (uid) LS.del(kCache(uid));
+  if (uid) { LS.del(kCache(uid)); LS.del(kNutzer(uid)); }
   LS.del(K_LETZTER);
   try { await sync.signOut(); } catch (e) { melde('Abmelden hat nicht geklappt.', 'err'); }
 }
@@ -875,6 +1008,97 @@ function dlgAzure() {
       LS.del(K_AZURE);
       render();
       melde('Schlüssel gelöscht.');
+    });
+  });
+}
+
+// ---------- Sprachbox: Ideen notieren (wie im Trainingsplan) ----------
+// Die Ideen liegen unter users/<uid>/ideen, bis Claude sie in IDEEN.md übernimmt und hier entfernt.
+function renderIdeeBtn() {
+  const b = $('#ideebtn'), z = $('#ideezahl');
+  if (!b) return;
+  b.hidden = !(S.modus === 'online' || S.modus === 'lokal');
+  const n = Object.keys(S.nutzer.ideen).length;
+  z.textContent = n;
+  z.hidden = !n;
+}
+const ideenListe = () => Object.entries(S.nutzer.ideen).sort((a, b) => a[1].erstellt - b[1].erstellt);
+const datumKurz = ms => new Date(ms).toLocaleString('de-CH', { day: 'numeric', month: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+function ideeOrt() {
+  const r = route(), p = r.pid && S.projekte[r.pid];
+  if (r.seite === 'stricken') {
+    const t = p && p.teile[r.tid];
+    return ['Strick-Modus', p && p.name, t && teilName(t, r.s === 's2' ? 2 : 1)].filter(Boolean).join(' · ');
+  }
+  if (r.seite === 'projekt') return ['Projekt', p && p.name].filter(Boolean).join(' · ');
+  return r.seite === 'einstellungen' ? 'Einstellungen' : 'Startseite';
+}
+const ideenText = () => ideenListe().map(([, i]) => `- ${i.text}\n  (${datumKurz(i.erstellt)}${i.wo ? ', ' + i.wo : ''})`).join('\n');
+async function kopieren(text, meldung) {
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    ta.remove();
+  }
+  melde(meldung);
+}
+function dlgIdee() {
+  const liste = ideenListe();
+  // Im Strick-Modus das Mikrofon pausieren, damit Diktieren und Sprachbefehle sich nicht stören.
+  const vorher = SM.mikro ? { pause: SM.pause, text: SM.text } : null;
+  if (vorher) { mikroAus(true); smLog('Mikrofon pausiert für die Sprachbox'); smAnzeige(); }
+  const inhalt = `<h2>Idee notieren</h2>
+    <textarea name="text" rows="5" maxlength="${IDEE_ZEICHEN}" placeholder="Was ist dir eingefallen?" aria-label="Deine Idee"></textarea>
+    <p class="hint">Claude übernimmt deine Ideen in die Ideen-Liste des Projekts. Auf dem iPhone kannst du mit dem Mikrofon der Tastatur diktieren.${vorher ? ' Das Mikrofon des Strick-Modus ist so lange pausiert.' : ''}</p>
+    <p id="ideemeldung" class="errtext" hidden></p>
+    <div class="actions"><button type="button" class="btn small" data-close>Abbrechen</button><button class="btn small primary">Speichern</button></div>
+    ${liste.length ? `<details><summary class="hint">Gesammelt, noch nicht übernommen: ${liste.length}</summary>
+      <ul class="liste">${liste.map(([id, i]) => `<li><div>${esc(i.text)}<small>${esc(datumKurz(i.erstellt))}${i.wo ? ' · ' + esc(i.wo) : ''}</small></div><button type="button" class="xbtn" data-idee-weg="${esc(id)}" aria-label="Diese Idee löschen">✕</button></li>`).join('')}</ul>
+      <div class="actions"><button type="button" class="btn small" id="ideen-kopieren">Alle kopieren</button><span class="spacer"></span><button type="button" class="btn small danger" id="ideen-leeren">Alle entfernen</button></div>
+    </details>` : ''}`;
+  oeffneDialog(inhalt, form => {
+    const text = form.text.value.trim().slice(0, IDEE_ZEICHEN);
+    const m = $('#ideemeldung', form);
+    const fehler = t => { m.textContent = t; m.hidden = false; return false; };
+    if (!text) return fehler('Schreib zuerst deine Idee.');
+    if (Object.keys(S.nutzer.ideen).length >= IDEEN_MAX) return fehler(`Es warten schon ${IDEEN_MAX} Ideen. Lass sie zuerst von Claude übernehmen.`);
+    if (!nutzerAendern({ [`ideen/${neueId()}`]: { text, erstellt: Date.now(), wo: ideeOrt() } })) return false;
+    melde('Idee gespeichert.');
+  }, (form, d) => {
+    // Mikrofon direkt im Tipp wieder einschalten (das iPhone braucht dafür einen Fingertipp);
+    // das close-Ereignis ist nur der Rückfall, etwa für die Escape-Taste.
+    let zurueck = false;
+    const mikroZurueck = () => {
+      if (zurueck || d.open) return;
+      zurueck = true;
+      if (vorher && SM.key && !SM.mikro) { mikroAn(); SM.pause = vorher.pause; SM.text = vorher.text; smAnzeige(); }
+    };
+    form.addEventListener('submit', mikroZurueck);
+    form.addEventListener('click', e => { if (e.target.closest('[data-close], #ideen-leeren')) mikroZurueck(); });
+    d.addEventListener('close', mikroZurueck, { once: true });
+    form.querySelectorAll('[data-idee-weg]').forEach(b => b.addEventListener('click', () => {
+      if (!confirm('Diese Idee löschen?')) return;
+      nutzerAendern({ [`ideen/${b.dataset.ideeWeg}`]: null });
+      b.closest('li').remove();
+      const n = Object.keys(S.nutzer.ideen).length, det = $('details', form);
+      if (!n) det.remove();
+      else $('summary', det).textContent = `Gesammelt, noch nicht übernommen: ${n}`;
+    }));
+    const kop = $('#ideen-kopieren', form);
+    if (kop) kop.addEventListener('click', () => kopieren(ideenText(), 'Ideen kopiert.'));
+    const leer = $('#ideen-leeren', form);
+    if (leer) leer.addEventListener('click', () => {
+      const ids = Object.keys(S.nutzer.ideen);
+      if (!confirm(`Alle ${ids.length} gesammelten Ideen entfernen? Das nur tun, wenn Claude sie übernommen hat.`)) return;
+      const u = {};
+      for (const id of ids) u[`ideen/${id}`] = null;
+      nutzerAendern(u);
+      d.close();
+      melde('Ideen entfernt.');
     });
   });
 }
@@ -975,9 +1199,16 @@ function dlgProjekt(pid) {
 function dlgTeil(pid, tid) {
   const neu = !tid;
   const t = neu ? normTeil({ name: '' }) : S.projekte[pid].teile[tid];
+  // Auswahlliste statt Textfeld (Idee 1, 15.12.2026); der letzte Eintrag öffnet ein Feld für einen eigenen Namen.
+  const namen = teilNamen().map(x => x.name);
+  const optionen = (!neu && !namen.includes(t.name) ? [t.name] : []).concat(namen);
   const inhalt = `<h2>${neu ? 'Teil hinzufügen' : 'Teil bearbeiten'}</h2>
-    <label class="f">Name<input type="text" name="name" list="teilnamen" value="${esc(neu ? '' : t.name)}" maxlength="60" required placeholder="z. B. Rückenteil"></label>
-    <datalist id="teilnamen">${TEIL_VORSCHLAEGE.map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+    <label class="f">Name<select name="namewahl" required>
+      ${neu ? '<option value="" disabled selected>Bitte wählen …</option>' : ''}
+      ${optionen.map(n => `<option value="${esc(n)}"${!neu && n === t.name ? ' selected' : ''}>${esc(n)}</option>`).join('')}
+      <option value="${EIGEN_NAME}">＋ Eigener Name …</option></select></label>
+    <label class="f" id="eigenname" hidden>Eigener Name<input type="text" name="eigenname" maxlength="60" placeholder="z. B. Passe">
+      <span class="hint">Der Name kommt in die Auswahlliste. Unter Einstellungen lässt er sich wieder löschen.</span></label>
     <div class="f">Gestrickt${seg('art', [['flach', 'Flach'], ['rund', 'In Runden']], t.art)}</div>
     <div class="f">Anzahl${seg('anzahl', [[1, '1×'], [2, '2× (getrennter Fortschritt)']], t.anzahl)}</div>
     <div class="two">
@@ -993,8 +1224,11 @@ function dlgTeil(pid, tid) {
   oeffneDialog(inhalt, form => {
     const now = Date.now();
     const muster = MUSTER[form.muster.value] ? form.muster.value : null;
+    const eigen = form.namewahl.value === EIGEN_NAME;
+    const name = (eigen ? form.eigenname.value : form.namewahl.value).trim().slice(0, 60);
+    if (!name) { form.eigenname.focus(); return false; }
     const werte = {
-      name: form.name.value.trim(),
+      name,
       art: form.art.value === 'rund' ? 'rund' : 'flach',
       anzahl: form.anzahl.value === '2' ? 2 : 1,
       reihenGesamt: zahl(form.reihenGesamt.value, 1, 99999, null) || (muster ? MUSTER[muster].reihen : null),
@@ -1003,6 +1237,7 @@ function dlgTeil(pid, tid) {
       muster
     };
     if (neu) {
+      if (eigen) teilnameHinzu(name);
       aendern({ [`${pid}/teile/${neueId()}`]: ohneLeere({ ...werte, reihenfolge: now }), [`${pid}/geaendert`]: now });
       return;
     }
@@ -1013,13 +1248,21 @@ function dlgTeil(pid, tid) {
       if (s2.status !== 'offen' && !confirm(`Damit wird der Fortschritt von «${t.name} 2» gelöscht. Weiter?`)) return false;
       u[`${pid}/teile/${tid}/stand/s2`] = null;
     }
+    if (eigen) teilnameHinzu(name);
     aendern(u);
   }, (form, d) => {
-    if (neu) {
-      let angefasst = false;
-      form.querySelectorAll('input[name=anzahl]').forEach(r => r.addEventListener('change', () => { angefasst = true; }));
-      form.name.addEventListener('input', () => { if (!angefasst) form.anzahl.value = DOPPELT.test(form.name.value) ? '2' : '1'; });
-    }
+    const wahl = form.namewahl, eigen = form.eigenname, eigenF = $('#eigenname', form);
+    let angefasst = !neu;
+    const doppelt = () => { if (!angefasst) form.anzahl.value = DOPPELT.test(wahl.value === EIGEN_NAME ? eigen.value : wahl.value) ? '2' : '1'; };
+    form.querySelectorAll('input[name=anzahl]').forEach(r => r.addEventListener('change', () => { angefasst = true; }));
+    wahl.addEventListener('change', () => {
+      const e = wahl.value === EIGEN_NAME;
+      eigenF.hidden = !e;
+      eigen.required = e;
+      if (e) eigen.focus();
+      doppelt();
+    });
+    eigen.addEventListener('input', doppelt);
     const del = $('#loeschen', form);
     if (del) del.addEventListener('click', () => {
       if (!confirm(`Teil «${t.name}» mit seinem Fortschritt löschen?`)) return;
@@ -1110,7 +1353,14 @@ function smLogText(mitKopf) {
 // ---------- Strick-Modus: Tonaufnahmen auf diesem Gerät (IndexedDB) ----------
 // Jeder Satz wird einmal mit Ingrid erzeugt und als Rohton (16 bit, 24 kHz) gespeichert. Nie abgeglichen.
 const ANSAGE = { stimme: 'de-AT-IngridNeural', sprache: 'de-AT', tempo: '-10%', format: 'audio-24khz-48kbitrate-mono-mp3', sr: 24000 };
-const satzKey = text => `${ANSAGE.stimme}|${ANSAGE.tempo}|${text}`;
+// Gesprochene Form eines Satzes. Eine einzelne Masche heisst "eine": Azure las "1 links" manchmal als
+// "eins links" (Rückmeldung 15.12.2026). Angezeigt bleibt die Ziffer. Der Schlüssel hängt an der
+// gesprochenen Form, so werden betroffene Sätze nach einer Änderung neu erzeugt.
+function sprechText(text) {
+  return String(text).replace(/(^|[\s,:])1 (rechts|links)\b/g, (m, vor, art, pos) => `${vor}${pos === 0 && !vor ? 'Eine' : 'eine'} ${art}`)
+    .replace(/(\. |^)eine /g, (m, vor) => vor + 'Eine ');
+}
+const satzKey = text => `${ANSAGE.stimme}|${ANSAGE.tempo}|${sprechText(text)}`;
 let idbP = null;
 function idb() {
   if (!idbP) idbP = new Promise((ok, fehler) => {
@@ -1190,7 +1440,7 @@ async function azureSynth(saetze) {
   const az = LS.get(K_AZURE);
   if (!az || !az.key) throw stoppFehler('Auf diesem Gerät ist kein Azure-Schlüssel gespeichert.');
   const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${ANSAGE.sprache}"><voice name="${ANSAGE.stimme}"><prosody rate="${ANSAGE.tempo}">`
-    + saetze.map(xml).join('<break time="2000ms"/>') + '</prosody></voice></speak>';
+    + saetze.map(x => xml(sprechText(x))).join('<break time="2000ms"/>') + '</prosody></voice></speak>';
   for (let versuch = 0; ; versuch++) {
     await azureDrossel();
     let r;
@@ -1573,21 +1823,20 @@ function smBefehl(cmd, quelle) {
     if (letzter) return sage(schrittSaetze(pl, letzter, false, false));
     if (P.r <= pl.R && P.k === 0) return sage([kopfSatz(pl, P.r), 'Sag Weiter.']);
     const v = schrittVor(pl, P);
-    return sage(v ? schrittSaetze(pl, v, true, false) : ['Noch nichts angesagt.', 'Sag Weiter.']);
+    return sage(v ? schrittSaetze(pl, v, true, false) : [NICHTS_WEITER]);
   }
   if (cmd.typ === 'zurueck') {
     const v = schrittVor(pl, P);
-    if (!v) return sage(['Anfang der Strickschrift.', 'Sag Weiter.']);
+    if (!v) return sage([ANFANG_WEITER]);
     const P2 = { r: v.r, k: v.a };
     const v2 = schrittVor(pl, P2);
     merke(v2);
     smPosSetzen(k, P2);
-    return sage(['Zurück.', ...(v2 ? schrittSaetze(pl, v2, true, false) : ['Anfang der Strickschrift.', 'Sag Weiter.'])]);
+    return sage(['Zurück.', ...(v2 ? schrittSaetze(pl, v2, true, false) : [ANFANG_WEITER])]);
   }
   if (cmd.typ === 'wo') return sage(woSaetze(k, letzter));
   if (cmd.typ === 'gehe') {
-    const W = reiheOderRunde(pl);
-    if (!(cmd.n >= 1 && cmd.n <= pl.R)) return sage([`Diese ${W} gibt es nicht.`, `Die Strickschrift hat ${pl.R} ${W}n.`]);
+    if (!(cmd.n >= 1 && cmd.n <= pl.R)) return sage([nichtDa(pl)]);
     SM.letzter = null;
     smPosSetzen(k, { r: cmd.n, k: 0 });
     return sage([kopfSatz(pl, cmd.n), 'Sag Weiter.']);
@@ -1729,19 +1978,7 @@ function bindStricken() {
     if (d.open && l) l.scrollTop = l.scrollHeight;
   });
 }
-async function smKopieren() {
-  const text = smLogText(true);
-  try { await navigator.clipboard.writeText(text); }
-  catch (e) {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand('copy');
-    ta.remove();
-  }
-  melde('Protokoll kopiert.');
-}
+const smKopieren = () => kopieren(smLogText(true), 'Protokoll kopiert.');
 function smFertig() {
   const k = smKontext();
   if (!k) return;
@@ -1766,7 +2003,9 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
   const { act, pid, tid, s } = el.dataset;
-  if (act === 'projekt-neu') dlgProjekt(null);
+  if (act === 'idee') { el.blur(); dlgIdee(); } // ohne Fokus, sonst öffnet die Leertaste der Fernbedienung die Box erneut
+  else if (act === 'teilname-weg') teilnameLoeschen(el.dataset.id);
+  else if (act === 'projekt-neu') dlgProjekt(null);
   else if (act === 'projekt-bearbeiten' && S.projekte[pid]) dlgProjekt(pid);
   else if (act === 'teil-neu' && S.projekte[pid]) dlgTeil(pid, null);
   else if (act === 'teil-bearbeiten' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgTeil(pid, tid);
@@ -1817,7 +2056,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Nur für lokale Tests mit nachgebautem Abgleich: Innereien zum Prüfen freigeben.
-if (window.__strickSyncMock) window.__strickTest = { strickPlan, alleSaetze, schrittSaetze, posAusStand, befehlErkennen, SM, PREP, S };
+if (window.__strickSyncMock) window.__strickTest = { strickPlan, alleSaetze, schrittSaetze, posAusStand, befehlErkennen, sprechText, teilNamen, SM, PREP, S };
 
 checkUpdate();
 start();
