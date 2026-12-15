@@ -238,7 +238,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's6';
+const VERSION = 's7';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -1400,9 +1400,12 @@ function smLogText(mitKopf) {
 // Tempo und Pausen nach dem Hörtest auf dem iPhone (16.12.2026): "minim langsamer" (vorher -10 %) und
 // "minim längere Pausen zwischen den Teilsätzen". komma = Pause nach jedem Komma (absolut, Azure "Comma-exact"),
 // satz = zusätzliche Pause zwischen Sätzen innerhalb einer Ansage (Azure "Sentenceboundary").
+// Anfang (Rückmeldung 16.12.2026, "der Start klingt sehr schnell"): rand.vor/nach = Stille in 10-ms-Schritten, die beim
+// Zuschneiden vor und nach dem Ton bleibt (vorher 3 und 9; leise Anlaute wie "z" in "zwei" wurden angeschnitten),
+// vorlauf = Sekunden zwischen Befehl und erstem Ton (vorher 0,05; gibt dem iPhone Zeit, auf Wiedergabe umzuschalten).
 const ANSAGE = { stimme: 'de-AT-IngridNeural', sprache: 'de-AT', tempo: '-15%', pausen: { komma: 300, satz: 150 },
-  format: 'audio-24khz-48kbitrate-mono-mp3', sr: 24000 };
-const ansagePraefix = `${ANSAGE.stimme}|${ANSAGE.tempo}|K${ANSAGE.pausen.komma}S${ANSAGE.pausen.satz}|`;
+  rand: { vor: 12, nach: 15 }, vorlauf: 0.3, format: 'audio-24khz-48kbitrate-mono-mp3', sr: 24000 };
+const ansagePraefix = `${ANSAGE.stimme}|${ANSAGE.tempo}|K${ANSAGE.pausen.komma}S${ANSAGE.pausen.satz}R${ANSAGE.rand.vor}|`;
 // Gesprochene Form eines Satzes. Eine einzelne Masche heisst "eine": Azure las "1 links" manchmal als
 // "eins links" (Rückmeldung 15.12.2026). Angezeigt bleibt die Ziffer. Der Schlüssel hängt an der
 // gesprochenen Form, so werden betroffene Sätze nach einer Änderung neu erzeugt.
@@ -1552,7 +1555,7 @@ function sprachStuecke(buf) {
     else if (cur && ++still >= 130) { st.push(cur); cur = null; still = 0; }
   }
   if (cur) st.push(cur);
-  return st.filter(s => s.e - s.a >= 5).map(s => ({ a: Math.max(0, (s.a - 3) * fl), e: Math.min(d.length, (s.e + 9) * fl) }));
+  return st.filter(s => s.e - s.a >= 5).map(s => ({ a: Math.max(0, (s.a - ANSAGE.rand.vor) * fl), e: Math.min(d.length, (s.e + ANSAGE.rand.nach) * fl) }));
 }
 function zuPcm(buf, a, e) {
   const d = buf.getChannelData(0), p = new Int16Array(e - a);
@@ -1646,7 +1649,7 @@ async function sage(saetze) {
     if (token !== SM.token) return;
     if (actx.state !== 'running') { try { await actx.resume(); } catch (e) {} }
     if (token !== SM.token) return;
-    let at = actx.currentTime + 0.05;
+    let at = actx.currentTime + ANSAGE.vorlauf;
     const qs = [];
     teile.forEach((p, i) => {
       if (!p) { SM.stat.fehlt++; smLog(`Tonaufnahme fehlt: „${saetze[i]}“`, 'err'); return; }
@@ -2231,7 +2234,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Nur für lokale Tests mit nachgebautem Abgleich: Innereien zum Prüfen freigeben.
-if (window.__strickSyncMock) window.__strickTest = { strickPlan, alleSaetze, schrittSaetze, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, SM, PREP, S };
+if (window.__strickSyncMock) window.__strickTest = { ANSAGE, strickPlan, alleSaetze, schrittSaetze, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, SM, PREP, S };
 
 checkUpdate();
 start();
