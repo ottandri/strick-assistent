@@ -219,6 +219,10 @@
   .xbtn { appearance: none; -webkit-appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 17px; cursor: pointer; min-width: 40px; min-height: 40px; border-radius: 10px; flex: none; }
   .xbtn:hover { background: var(--chip); color: var(--err); }
   .namenzeile { display: flex; gap: 8px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { display: inline-flex; align-items: center; gap: 2px; background: var(--chip); border-radius: 99px; padding: 0 2px 0 12px; font-size: 15px; min-height: 36px; }
+  .chipx { appearance: none; -webkit-appearance: none; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; width: 32px; height: 32px; border-radius: 50%; touch-action: manipulation; }
+  .chipx:hover { background: var(--border); color: var(--err); }
   .namenzeile input { flex: 1; min-width: 0; }
   .sm-log { max-height: 280px; overflow: auto; margin: 0; font: 12px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>
@@ -234,7 +238,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's5';
+const VERSION = 's6';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -685,8 +689,9 @@ function teilnameHinzu(name) {
 function teilnameLoeschen(id) {
   const x = teilNamen().find(y => y.id === id);
   if (!x) return;
+  if (!confirm(`«${x.name}» aus der Auswahl nehmen? Bestehende Teile behalten ihren Namen.`)) return;
   nutzerAendern({ ...teilNamenBasis(), [`einstellungen/teilnamen/${id}`]: null });
-  melde(`«${x.name}» ist nicht mehr in der Liste.`);
+  melde(`«${x.name}» ist aus der Auswahl genommen.`);
 }
 
 // ---------- Firebase ----------
@@ -883,9 +888,10 @@ function htmlEinstellungen() {
     <div><button class="btn small${hatKey ? '' : ' primary'}" data-act="azure-dialog">${hatKey ? 'Schlüssel ändern' : 'Schlüssel eingeben'}</button></div></section>`;
 
   const namen = teilNamen();
+  // Kompakt als Chips statt als Liste (Wunsch des Nutzers, 16.12.2026: die Liste war zu lang)
   h += `<section class="card"><h2>Teil-Namen</h2>
-    <p class="hint">Diese Namen stehen beim Anlegen eines Teils zur Auswahl. Sie gelten auf allen deinen Geräten.</p>
-    <ul class="liste">${namen.map(x => `<li><div>${esc(x.name)}</div><button class="xbtn" data-act="teilname-weg" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">✕</button></li>`).join('')}</ul>
+    <p class="hint">Zur Auswahl beim Anlegen eines Teils, auf allen deinen Geräten. ✕ nimmt einen Namen nur aus der Auswahl: Teile, die ihn tragen, behalten ihn.</p>
+    <div class="chips">${namen.map(x => `<span class="chip">${esc(x.name)}<button class="chipx" data-act="teilname-weg" data-id="${esc(x.id)}" aria-label="${esc(x.name)} aus der Auswahl nehmen">✕</button></span>`).join('')}</div>
     <form id="teilnameform" class="namenzeile" autocomplete="off"><input type="text" name="neu" maxlength="60" placeholder="Neuer Name" aria-label="Neuer Teil-Name" required><button class="btn small">Hinzufügen</button></form>
   </section>`;
   // Kurz halten (Wunsch des Nutzers, 15.12.2026): die neusten 5 offen, die übrigen geladenen zugeklappt.
@@ -1391,7 +1397,12 @@ function smLogText(mitKopf) {
 
 // ---------- Strick-Modus: Tonaufnahmen auf diesem Gerät (IndexedDB) ----------
 // Jeder Satz wird einmal mit Ingrid erzeugt und als Rohton (16 bit, 24 kHz) gespeichert. Nie abgeglichen.
-const ANSAGE = { stimme: 'de-AT-IngridNeural', sprache: 'de-AT', tempo: '-10%', format: 'audio-24khz-48kbitrate-mono-mp3', sr: 24000 };
+// Tempo und Pausen nach dem Hörtest auf dem iPhone (16.12.2026): "minim langsamer" (vorher -10 %) und
+// "minim längere Pausen zwischen den Teilsätzen". komma = Pause nach jedem Komma (absolut, Azure "Comma-exact"),
+// satz = zusätzliche Pause zwischen Sätzen innerhalb einer Ansage (Azure "Sentenceboundary").
+const ANSAGE = { stimme: 'de-AT-IngridNeural', sprache: 'de-AT', tempo: '-15%', pausen: { komma: 300, satz: 150 },
+  format: 'audio-24khz-48kbitrate-mono-mp3', sr: 24000 };
+const ansagePraefix = `${ANSAGE.stimme}|${ANSAGE.tempo}|K${ANSAGE.pausen.komma}S${ANSAGE.pausen.satz}|`;
 // Gesprochene Form eines Satzes. Eine einzelne Masche heisst "eine": Azure las "1 links" manchmal als
 // "eins links" (Rückmeldung 15.12.2026). Angezeigt bleibt die Ziffer. Der Schlüssel hängt an der
 // gesprochenen Form, so werden betroffene Sätze nach einer Änderung neu erzeugt.
@@ -1399,7 +1410,9 @@ function sprechText(text) {
   return String(text).replace(/(^|[\s,:])1 (rechts|links)\b/g, (m, vor, art, pos) => `${vor}${pos === 0 && !vor ? 'Eine' : 'eine'} ${art}`)
     .replace(/(\. |^)eine /g, (m, vor) => vor + 'Eine ');
 }
-const satzKey = text => `${ANSAGE.stimme}|${ANSAGE.tempo}|${sprechText(text)}`;
+// Schlüssel einer Tonaufnahme: Stimme, Tempo, Pausen und gesprochener Text. Ändert sich eines davon,
+// gelten die alten Aufnahmen als fehlend und werden beim Laden des Index gelöscht.
+const satzKey = text => ansagePraefix + sprechText(text);
 let idbP = null;
 function idb() {
   if (!idbP) idbP = new Promise((ok, fehler) => {
@@ -1424,7 +1437,15 @@ let ansageIndex = null; // Set der Satz-Schlüssel, die auf diesem Gerät liegen
 let indexLaedt = null;
 function ladeAnsageIndex() {
   if (!indexLaedt) indexLaedt = idbTx('readonly', st => st.getAllKeys())
-    .then(keys => { ansageIndex = new Set(keys); })
+    .then(async keys => {
+      // Aufnahmen mit anderer Stimme, anderem Tempo oder anderen Pausen braucht niemand mehr: Platz freigeben.
+      const alt = keys.filter(k => typeof k !== 'string' || !k.startsWith(ansagePraefix));
+      if (alt.length) {
+        try { await idbTx('readwrite', st => { alt.forEach(k => st.delete(k)); }); smLog(`${alt.length} Aufnahmen mit alten Einstellungen gelöscht`); }
+        catch (e) { smLog('Alte Aufnahmen konnten nicht gelöscht werden', 'warn'); }
+      }
+      ansageIndex = new Set(keys.filter(k => !alt.includes(k)));
+    })
     .catch(e => { ansageIndex = new Set(); smLog('Gerätespeicher nicht lesbar: ' + (e && e.message), 'err'); });
   return indexLaedt;
 }
@@ -1478,7 +1499,9 @@ function stoppFehler(text) { const e = new Error(text); e.stopp = true; return e
 async function azureSynth(saetze) {
   const az = LS.get(K_AZURE);
   if (!az || !az.key) throw stoppFehler('Auf diesem Gerät ist kein Azure-Schlüssel gespeichert.');
-  const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="${ANSAGE.sprache}"><voice name="${ANSAGE.stimme}"><prosody rate="${ANSAGE.tempo}">`
+  const ssml = `<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xmlns:mstts="https://www.w3.org/2001/mstts" xml:lang="${ANSAGE.sprache}"><voice name="${ANSAGE.stimme}">`
+    + `<mstts:silence type="Comma-exact" value="${ANSAGE.pausen.komma}ms"/><mstts:silence type="Sentenceboundary" value="${ANSAGE.pausen.satz}ms"/>`
+    + `<prosody rate="${ANSAGE.tempo}">`
     + saetze.map(x => xml(sprechText(x))).join('<break time="2000ms"/>') + '</prosody></voice></speak>';
   for (let versuch = 0; ; versuch++) {
     await azureDrossel();
@@ -1509,7 +1532,8 @@ function dekodieren(ab) {
     if (p && p.then) p.then(ok, fehler);
   });
 }
-// Sprachstücke finden: Abschnitte mit Ton, getrennt durch mindestens 1 s Stille.
+// Sprachstücke finden: Abschnitte mit Ton, getrennt durch mindestens 1,3 s Stille. Zwischen den Ansagen einer
+// Anfrage liegen 2 s; Satzpausen innerhalb einer Ansage (seit s6 etwas länger) bleiben deutlich darunter.
 function sprachStuecke(buf) {
   const d = buf.getChannelData(0), fl = Math.max(1, Math.round(buf.sampleRate / 100));
   const n = Math.floor(d.length / fl), rms = new Float32Array(n);
@@ -1525,7 +1549,7 @@ function sprachStuecke(buf) {
   let cur = null, still = 0;
   for (let i = 0; i < n; i++) {
     if (rms[i] > schwelle) { if (!cur) cur = { a: i, e: i }; else cur.e = i; still = 0; }
-    else if (cur && ++still >= 100) { st.push(cur); cur = null; still = 0; }
+    else if (cur && ++still >= 130) { st.push(cur); cur = null; still = 0; }
   }
   if (cur) st.push(cur);
   return st.filter(s => s.e - s.a >= 5).map(s => ({ a: Math.max(0, (s.a - 3) * fl), e: Math.min(d.length, (s.e + 9) * fl) }));
