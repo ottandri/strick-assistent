@@ -234,7 +234,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's3';
+const VERSION = 's4';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -347,7 +347,11 @@ function normNutzer(v) {
   if (istObj(e.teilnamen)) for (const [id, x] of Object.entries(e.teilnamen)) {
     if (istObj(x) && txt(x.name).trim()) teilnamen[id] = { name: x.name.trim().slice(0, 60), n: zahl(x.n, 0, 9e15, 0) };
   }
-  return { ideen, einstellungen: { teilnamenGesetzt: e.teilnamenGesetzt === true, teilnamen } };
+  const sitzungen = {};
+  if (istObj(v.sitzungen)) for (const [id, x] of Object.entries(v.sitzungen)) {
+    if (istObj(x) && Number.isFinite(x.beginn) && istObj(x.von) && istObj(x.bis)) sitzungen[id] = x;
+  }
+  return { ideen, einstellungen: { teilnamenGesetzt: e.teilnamenGesetzt === true, teilnamen }, sitzungen };
 }
 S.nutzer = normNutzer({});
 // Teil-Namen für die Auswahl beim Anlegen. Bis zur ersten Änderung gilt die Standardliste.
@@ -642,19 +646,20 @@ function aendern(updates) {
   }
   return true;
 }
-// Wie aendern, aber für users/<uid>/ideen und users/<uid>/einstellungen.
+// Wie aendern, aber für users/<uid>/ideen, /einstellungen und /sitzungen.
 // updates: { 'ideen/<id>': {...}, 'einstellungen/teilnamen/<id>': null, ... }
-function nutzerAendern(updates) {
+// still: ohne neu zeichnen (für das Mitschreiben der Sitzungen, das bei jedem Schritt läuft)
+function nutzerAendern(updates, still) {
   if (S.modus !== 'lokal' && S.modus !== 'online') { melde('Gerade kann nichts gespeichert werden.', 'err'); return false; }
   const u = {};
   for (const [p, v] of Object.entries(updates)) {
-    if (!/^(ideen|einstellungen)\//.test(p)) throw new Error('Falscher Pfad: ' + p);
+    if (!/^(ideen|einstellungen|sitzungen)\//.test(p)) throw new Error('Falscher Pfad: ' + p);
     u[p] = v === undefined || v === '' ? null : v;
   }
   for (const [p, v] of Object.entries(u)) setPfad(S.nutzerRoh, p, v);
   S.nutzer = normNutzer(S.nutzerRoh);
   LS.set(S.modus === 'online' ? kNutzer(S.user.uid) : K_NUTZER_LOKAL, S.nutzerRoh);
-  render();
+  if (!still) render();
   if (S.modus === 'online') {
     sync.updateNutzer(S.user.uid, u).catch(e => melde('Speichern im Abgleich fehlgeschlagen' + (e && e.code ? ` (${e.code})` : '') + '.', 'err'));
   }
@@ -703,7 +708,11 @@ async function firebaseAdapter() {
     onConnected: cb => D.onValue(D.ref(db, '.info/connected'), snap => cb(snap.val() === true)),
     update: (uid, updates) => D.update(basis(uid), updates),
     // teil: 'ideen' oder 'einstellungen'; updates mit Pfaden ab users/<uid>
-    watchNutzer: (uid, teil, cb, err) => D.onValue(D.ref(db, `users/${uid}/${teil}`), snap => cb(snap.val()), err),
+    // letzte: nur die neusten N Einträge (Schlüssel aus neueId sind nach Zeit sortiert)
+    watchNutzer: (uid, teil, cb, err, letzte) => {
+      const ref = D.ref(db, `users/${uid}/${teil}`);
+      return D.onValue(letzte ? D.query(ref, D.orderByKey(), D.limitToLast(letzte)) : ref, snap => cb(snap.val()), err);
+    },
     updateNutzer: (uid, updates) => D.update(D.ref(db, 'users/' + uid), updates)
   };
 }
@@ -744,12 +753,12 @@ async function start() {
     LS.set(K_LETZTER, u.uid);
     S.projekte = normProjekte(LS.get(kCache(u.uid)));
     render();
-    unsubNutzer = ['ideen', 'einstellungen'].map(teil => sync.watchNutzer(u.uid, teil, val => {
+    unsubNutzer = ['ideen', 'einstellungen', 'sitzungen'].map(teil => sync.watchNutzer(u.uid, teil, val => {
       S.nutzerRoh[teil] = val;
       S.nutzer = normNutzer(S.nutzerRoh);
       LS.set(kNutzer(u.uid), S.nutzerRoh);
       nutzerGeaendert();
-    }, err => melde('Lesen aus dem Abgleich fehlgeschlagen' + (err && err.code ? ` (${err.code})` : '') + '.', 'err')));
+    }, err => melde('Lesen aus dem Abgleich fehlgeschlagen' + (err && err.code ? ` (${err.code})` : '') + '.', 'err'), teil === 'sitzungen' ? SITZUNGEN_ANZEIGE : 0));
     let erstes = true;
     unsubWatch = sync.watch(u.uid, val => {
       S.projekte = normProjekte(val);
@@ -879,8 +888,26 @@ function htmlEinstellungen() {
     <ul class="liste">${namen.map(x => `<li><div>${esc(x.name)}</div><button class="xbtn" data-act="teilname-weg" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">✕</button></li>`).join('')}</ul>
     <form id="teilnameform" class="namenzeile" autocomplete="off"><input type="text" name="neu" maxlength="60" placeholder="Neuer Name" aria-label="Neuer Teil-Name" required><button class="btn small">Hinzufügen</button></form>
   </section>`;
+  const sitz = Object.entries(S.nutzer.sitzungen).sort((a, b) => b[1].beginn - a[1].beginn).slice(0, 10);
+  h += `<section class="card"><h2>Strick-Sitzungen</h2>
+    <p class="hint">Die App schreibt seit Version s4 mit, wann und wie viel du strickst: im Strick-Modus mit Tempo, sonst bei jeder Positionsänderung von Hand. Daraus werden später Statistiken. Hier stehen die letzten ${sitz.length || ''} Einträge.</p>
+    ${sitz.length ? `<ul class="liste">${sitz.map(([, x]) => `<li><div>${esc(sitzungZeile(x))}<small>${esc(sitzungDetail(x))}</small></div></li>`).join('')}</ul>`
+      : '<p class="hint">Noch nichts aufgezeichnet.</p>'}
+  </section>`;
   h += `<p class="small">Strick-Assistent ${VERSION}</p>`;
   return `<main>${h}</main>`;
+}
+const uhr = ms => new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+function sitzungZeile(x) {
+  const tag = new Date(x.beginn).toLocaleDateString('de-CH', { weekday: 'short', day: 'numeric', month: 'numeric' });
+  const zeit = x.ende && uhr(x.ende) !== uhr(x.beginn) ? `${uhr(x.beginn)}–${uhr(x.ende)}` : uhr(x.beginn);
+  return [`${tag} ${zeit}`, x.projekt, x.teil].filter(Boolean).join(' · ');
+}
+function sitzungDetail(x) {
+  const teile = [x.art === 'modus' ? 'Strick-Modus' : 'Von Hand', `${x.rund ? 'Runde' : 'Reihe'} ${x.von.r} → ${x.bis.r}`];
+  if (Number.isFinite(x.maschen)) teile.push(`${x.maschen} Maschen`);
+  if (x.tempo && x.tempo.sek >= 30 && x.tempo.m > 0) teile.push(`${(x.tempo.m / (x.tempo.sek / 60)).toLocaleString('de-CH', { maximumFractionDigits: 1 })} M/min`);
+  return teile.join(' · ');
 }
 function bindEinstellungen() {
   const f = $('#teilnameform');
@@ -1296,6 +1323,7 @@ function dlgPosition(pid, tid, s) {
       masche: zahl(form.masche.value, 0, 99999, 0),
       geaendert: now
     };
+    sitzungManuell(pid, tid, s, st, neu);
     aendern({ [`${pid}/teile/${tid}/stand/${s}`]: neu, [`${pid}/geaendert`]: now });
   }, form => {
     const hint = () => {
@@ -1331,7 +1359,8 @@ const SM = {
   spricht: false, echoBis: 0, token: 0, text: '',
   letzter: null, letzterPlan: null, // zuletzt angesagter Schritt (nur in dieser Sitzung)
   fehlerSerie: 0, sitzungen: 0, neustartTimer: null, letzteEnde: 0, wache: null, wach: false, protOffen: false,
-  log: [], stat: { befehle: 0, nichtErkannt: 0, ignoriert: 0, fehler: 0, ansagen: 0, fehlt: 0 }
+  log: [], stat: { befehle: 0, nichtErkannt: 0, ignoriert: 0, fehler: 0, ansagen: 0, fehlt: 0 },
+  sz: null, messung: null // laufende Strick-Sitzung und der Schritt, dessen Zeit gerade läuft
 };
 function smLog(msg, cls = '') {
   SM.log.push({ t: new Date().toLocaleTimeString('de-CH'), msg, cls });
@@ -1761,6 +1790,7 @@ function mikroAus(still) {
   smAnzeige();
 }
 function smBeenden() {
+  sitzungAbschliessen();
   mikroAus(true);
   SM.token++;
   stoppeTon();
@@ -1792,6 +1822,112 @@ function smPosSetzen(k, P2) {
   const now = Date.now();
   const masche = P2.r <= k.pl.R ? k.pl.reihen[P2.r].vor[P2.k] : 0;
   aendern({ [`${k.pid}/teile/${k.tid}/stand/${k.s}`]: { status: 'arbeit', reihe: P2.r, masche, geaendert: now }, [`${k.pid}/geaendert`]: now });
+  sitzungPosition(k, P2);
+}
+
+// ---------- Strick-Sitzungen mitschreiben (seit s4, Grundlage für spätere Statistiken) ----------
+// Gespeichert unter users/<uid>/sitzungen/<id>, siehe PROJECT_CONTEXT.md "s4".
+// Strick-Modus: Eine Sitzung beginnt mit dem ersten Befehl und wird gespeichert, sobald sich die Position
+// ändert. Sie endet nach 20 Minuten ohne Befehl, beim Wechsel des Teils oder beim Verlassen der Seite.
+// Tempo: Ein Schritt zählt mit seiner Zeit von der Ansage bis zum nächsten "Weiter", wenn das höchstens
+// 5 Minuten dauerte. Längere Lücken gelten als Pause und fliessen nicht ins Tempo ein.
+// Von Hand (Positions-Dialog): Änderungen am selben Teil innert 30 Minuten werden zu einem Eintrag.
+const SITZUNG_LUECKE = 20 * 60e3, SCHRITT_MAX = 5 * 60e3, MANUELL_LUECKE = 30 * 60e3, SITZUNGEN_ANZEIGE = 30;
+let manuell = null; // offener Eintrag "von Hand": { id, key, d }
+function geraetArt() {
+  const ua = navigator.userAgent;
+  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/Android/.test(ua)) return 'Android';
+  return 'PC';
+}
+// Maschen auf der rechten Nadel seit Beginn der Strickschrift, bis Reihe r mit m Maschen
+function maschenBis(pl, r, m) {
+  let n = 0;
+  for (let i = 1; i < Math.min(r, pl.R + 1); i++) n += pl.reihen[i].total;
+  if (r <= pl.R) n += Math.min(m, pl.reihen[r].total);
+  return n;
+}
+const kopieOhneUndefined = v => JSON.parse(JSON.stringify(v));
+function sitzungAktiv(k) {
+  const now = Date.now(), key = `${k.pid}/${k.tid}/${k.s}`;
+  let z = SM.sz;
+  if (z && (z.key !== key || z.pl !== k.pl.key || now - z.letzte > SITZUNG_LUECKE)) { sitzungAbschliessen(); z = null; }
+  if (!z) {
+    const m = k.P.r <= k.pl.R ? k.pl.reihen[k.P.r].vor[k.P.k] : 0;
+    z = SM.sz = {
+      id: neueId(), key, pl: k.pl.key, letzte: now, basis: { ...SM.stat }, geaendert: false, kumVon: maschenBis(k.pl, k.P.r, m),
+      d: {
+        art: 'modus', pid: k.pid, tid: k.tid, s: k.s, projekt: k.p.name, teil: teilName(k.t, k.nr), rund: k.t.art === 'rund', muster: k.t.muster, x: k.t.x,
+        beginn: now, ende: now, von: { r: k.P.r, m }, bis: { r: k.P.r, m }, reihen: 0, maschen: 0, schritte: 0,
+        tempo: { m: 0, sek: 0 }, abschnitte: {}, befehle: { stimme: 0, tipp: 0, taste: 0 }, nichtErkannt: 0, ignoriert: 0, geraet: geraetArt()
+      }
+    };
+    SM.messung = null;
+  }
+  z.letzte = now;
+  return z;
+}
+// Ein neuer Schritt wird angesagt: den vorherigen ins Tempo übernehmen, wenn er gemessen werden kann.
+function sitzungSchritt(z, pl, s) {
+  const now = Date.now(), m = SM.messung;
+  if (m && m.pl === pl.key && now - m.t0 <= SCHRITT_MAX) {
+    const rm = pl.reihen[m.s.r], n = rm.vor[m.s.e] - rm.vor[m.s.a], sek = (now - m.t0) / 1000;
+    const abs = pl.sch.m.abschnitte || [], ab = abschnittBei(pl, m.s.r), i = ab ? abs.indexOf(ab) : 0;
+    const t = z.d.tempo;
+    t.m += n;
+    t.sek = Math.round((t.sek + sek) * 10) / 10;
+    const a = z.d.abschnitte['a' + i] || (z.d.abschnitte['a' + i] = { name: ab ? ab.name : '', m: 0, sek: 0 });
+    a.m += n;
+    a.sek = Math.round((a.sek + sek) * 10) / 10;
+  }
+  SM.messung = { s, t0: now, pl: pl.key };
+  z.d.schritte++;
+}
+function sitzungPosition(k, P2) {
+  const z = SM.sz;
+  if (!z || z.key !== `${k.pid}/${k.tid}/${k.s}`) return;
+  const m = P2.r <= k.pl.R ? k.pl.reihen[P2.r].vor[P2.k] : 0;
+  z.d.bis = { r: P2.r, m };
+  z.d.reihen = P2.r - z.d.von.r;
+  z.d.maschen = maschenBis(k.pl, P2.r, m) - z.kumVon;
+  z.geaendert = true;
+  sitzungSpeichern(z);
+}
+function sitzungSpeichern(z) {
+  if (!z || !z.geaendert || (S.modus !== 'online' && S.modus !== 'lokal')) return;
+  const d = z.d;
+  d.ende = z.letzte;
+  d.nichtErkannt = SM.stat.nichtErkannt - z.basis.nichtErkannt;
+  d.ignoriert = SM.stat.ignoriert - z.basis.ignoriert;
+  nutzerAendern({ ['sitzungen/' + z.id]: kopieOhneUndefined(d) }, true);
+}
+function sitzungAbschliessen() {
+  const z = SM.sz;
+  SM.sz = null;
+  SM.messung = null;
+  sitzungSpeichern(z);
+}
+// Position von Hand geändert (Positions-Dialog auf der Projektseite)
+function sitzungManuell(pid, tid, s, alt, neu) {
+  if (alt.reihe === neu.reihe && alt.masche === neu.masche) return;
+  if (S.modus !== 'online' && S.modus !== 'lokal') return;
+  const now = Date.now(), key = `${pid}/${tid}/${s}`, p = S.projekte[pid], t = p.teile[tid];
+  let z = manuell && manuell.key === key && now - manuell.d.ende <= MANUELL_LUECKE ? manuell : null;
+  if (!z) {
+    z = manuell = { id: neueId(), key, d: {
+      art: 'manuell', pid, tid, s, projekt: p.name, teil: teilName(t, s === 's2' ? 2 : 1), rund: t.art === 'rund', beginn: now,
+      seit: alt.geaendert || null, von: { r: alt.reihe, m: alt.masche }, geraet: geraetArt()
+    } };
+  }
+  z.d.ende = now;
+  z.d.bis = { r: neu.reihe, m: neu.masche };
+  z.d.reihen = neu.reihe - z.d.von.r;
+  if (t.muster && MUSTER[t.muster]) {
+    const pl = strickPlan(t);
+    z.d.maschen = maschenBis(pl, neu.reihe, neu.masche) - maschenBis(pl, z.d.von.r, z.d.von.m);
+  }
+  nutzerAendern({ ['sitzungen/' + z.id]: kopieOhneUndefined(z.d) }, true);
 }
 function woSaetze(k, letzter) {
   const { pl, P, t, nr } = k;
@@ -1810,11 +1946,14 @@ function smBefehl(cmd, quelle) {
   const warPause = SM.pause;
   SM.pause = false;
   const { pl, P } = k;
+  const sz = sitzungAktiv(k);
+  sz.d.befehle[quelle] = (sz.d.befehle[quelle] || 0) + 1;
   const letzter = gueltigerLetzter(pl, P);
   const merke = s => { SM.letzter = s; SM.letzterPlan = pl.key; };
   if (cmd.typ === 'start' || cmd.typ === 'weiter') {
     const s = schrittAb(pl, P);
-    if (!s) return sage(['Ende der Strickschrift.']);
+    if (!s) { SM.messung = null; return sage(['Ende der Strickschrift.']); }
+    sitzungSchritt(sz, pl, s);
     merke(s);
     smPosSetzen(k, nachSchritt(pl, s));
     return sage(schrittSaetze(pl, s, cmd.typ === 'start' || warPause, true));
@@ -1826,6 +1965,7 @@ function smBefehl(cmd, quelle) {
     return sage(v ? schrittSaetze(pl, v, true, false) : [NICHTS_WEITER]);
   }
   if (cmd.typ === 'zurueck') {
+    SM.messung = null;
     const v = schrittVor(pl, P);
     if (!v) return sage([ANFANG_WEITER]);
     const P2 = { r: v.r, k: v.a };
@@ -1838,10 +1978,11 @@ function smBefehl(cmd, quelle) {
   if (cmd.typ === 'gehe') {
     if (!(cmd.n >= 1 && cmd.n <= pl.R)) return sage([nichtDa(pl)]);
     SM.letzter = null;
+    SM.messung = null;
     smPosSetzen(k, { r: cmd.n, k: 0 });
     return sage([kopfSatz(pl, cmd.n), 'Sag Weiter.']);
   }
-  if (cmd.typ === 'pause') { SM.pause = true; return sage(['Pause. Sag Start, um weiterzumachen.']); }
+  if (cmd.typ === 'pause') { SM.pause = true; SM.messung = null; return sage(['Pause. Sag Start, um weiterzumachen.']); }
 }
 
 // ---------- Strick-Modus: Anzeige ----------
@@ -2046,7 +2187,7 @@ async function checkUpdate() {
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState !== 'visible') { if (SM.key) smLog('Seite im Hintergrund'); return; }
+  if (document.visibilityState !== 'visible') { if (SM.key) { smLog('Seite im Hintergrund'); sitzungSpeichern(SM.sz); } return; }
   checkUpdate();
   if (SM.key) {
     smLog('Seite wieder sichtbar');
@@ -2056,7 +2197,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Nur für lokale Tests mit nachgebautem Abgleich: Innereien zum Prüfen freigeben.
-if (window.__strickSyncMock) window.__strickTest = { strickPlan, alleSaetze, schrittSaetze, posAusStand, befehlErkennen, sprechText, teilNamen, SM, PREP, S };
+if (window.__strickSyncMock) window.__strickTest = { strickPlan, alleSaetze, schrittSaetze, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, SM, PREP, S };
 
 checkUpdate();
 start();
