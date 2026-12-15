@@ -238,7 +238,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's7';
+const VERSION = 's8';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -355,7 +355,7 @@ function normNutzer(v) {
   if (istObj(v.sitzungen)) for (const [id, x] of Object.entries(v.sitzungen)) {
     if (istObj(x) && Number.isFinite(x.beginn) && istObj(x.von) && istObj(x.bis)) sitzungen[id] = x;
   }
-  return { ideen, einstellungen: { teilnamenGesetzt: e.teilnamenGesetzt === true, teilnamen }, sitzungen };
+  return { ideen, einstellungen: { teilnamenGesetzt: e.teilnamenGesetzt === true, teilnamen, rueckreihen: e.rueckreihen === 'vorne' ? 'vorne' : 'gestrickt' }, sitzungen };
 }
 S.nutzer = normNutzer({});
 // Teil-Namen für die Auswahl beim Anlegen. Bis zur ersten Änderung gilt die Standardliste.
@@ -426,17 +426,19 @@ function wo(t, st) {
 //   bild = wie die entstandenen Maschen von vorne aussehen (daraus werden nicht gezeichnete Rückreihen berechnet)
 //   rr   = was in einer Rückreihe zu tun ist (flach gestrickt, die Reihe wird von links nach rechts gelesen)
 //   zus  = gleiche Zeichen nacheinander zusammenfassen ("3 rechts")
+//   kurz = Erklärung für die Ansicht "wie gestrickt" (dort zeigt jedes Kästchen, was zu tun ist); sonst gilt erkl
+//   Die linken Abnahmen (p2tog, ssp) haben einen Punkt im Zeichen, damit sie in der Ansicht "wie gestrickt" von den rechten zu unterscheiden sind.
 const ZEICHEN = {
-  re:    { w: 1, b: 1, bild: ['re'], rr: 'li',    zus: true, sym: '',  erkl: 'rechte Masche, in Rückreihen links', sag: n => `${n} rechts` },
-  li:    { w: 1, b: 1, bild: ['li'], rr: 're',    zus: true, sym: '•', erkl: 'linke Masche, in Rückreihen rechts', sag: n => `${n} links` },
-  rv:    { w: 1, b: 1, bild: ['rv'], rr: 'lv',    zus: true, sym: 'Q', erkl: 'rechts verschränkt, in Rückreihen links verschränkt', sag: n => `${n} rechts verschränkt` },
-  lv:    { w: 1, b: 1, bild: ['lv'], rr: 'rv',    zus: true, sym: 'q', erkl: 'links verschränkt, in Rückreihen rechts verschränkt', sag: n => `${n} links verschränkt` },
+  re:    { w: 1, b: 1, bild: ['re'], rr: 'li',    zus: true, sym: '',  erkl: 'rechte Masche, in Rückreihen links', kurz: 'rechts stricken', sag: n => `${n} rechts` },
+  li:    { w: 1, b: 1, bild: ['li'], rr: 're',    zus: true, sym: '•', erkl: 'linke Masche, in Rückreihen rechts', kurz: 'links stricken', sag: n => `${n} links` },
+  rv:    { w: 1, b: 1, bild: ['rv'], rr: 'lv',    zus: true, sym: 'Q', erkl: 'rechts verschränkt, in Rückreihen links verschränkt', kurz: 'rechts verschränkt stricken', sag: n => `${n} rechts verschränkt` },
+  lv:    { w: 1, b: 1, bild: ['lv'], rr: 'rv',    zus: true, sym: 'q', erkl: 'links verschränkt, in Rückreihen rechts verschränkt', kurz: 'links verschränkt stricken', sag: n => `${n} links verschränkt` },
   RM:    { w: 1, b: 1, bild: ['RM'], rr: 'RM',    zus: true, sym: 'R', erkl: 'Randmasche', sag: n => (n === 1 ? 'Randmasche' : `${n} Randmaschen`) },
   U:     { w: 0, b: 1, bild: ['re'], rr: 'U',     zus: true, sym: '○', erkl: 'Umschlag, in der nächsten Reihe wie eine normale Masche stricken', sag: n => (n === 1 ? 'ein Umschlag' : `${n} Umschläge`) },
   k2tog: { w: 2, b: 1, bild: ['re'], rr: 'p2tog', zus: true, sym: '╱', erkl: '2 Maschen rechts zusammenstricken', sag: n => (n === 1 ? '2 rechts zusammen' : `${n}-mal 2 rechts zusammen`) },
   ssk:   { w: 2, b: 1, bild: ['re'], rr: 'ssp',   zus: true, sym: '╲', erkl: '2 Maschen rechts überzogen zusammenstricken: 1 Masche abheben, 1 rechts, die abgehobene darüberziehen', sag: n => (n === 1 ? '2 überzogen zusammen' : `${n}-mal 2 überzogen zusammen`) },
-  p2tog: { w: 2, b: 1, bild: ['re'], rr: 'k2tog', zus: true, sym: '╱', erkl: '2 Maschen links zusammenstricken', sag: n => (n === 1 ? '2 links zusammen' : `${n}-mal 2 links zusammen`) },
-  ssp:   { w: 2, b: 1, bild: ['re'], rr: 'ssk',   zus: true, sym: '╲', erkl: '2 Maschen links verschränkt zusammenstricken', sag: n => (n === 1 ? '2 links verschränkt zusammen' : `${n}-mal 2 links verschränkt zusammen`) },
+  p2tog: { w: 2, b: 1, bild: ['re'], rr: 'k2tog', zus: true, sym: '╱•', erkl: '2 Maschen links zusammenstricken', sag: n => (n === 1 ? '2 links zusammen' : `${n}-mal 2 links zusammen`) },
+  ssp:   { w: 2, b: 1, bild: ['re'], rr: 'ssk',   zus: true, sym: '╲•', erkl: '2 Maschen links verschränkt zusammenstricken', sag: n => (n === 1 ? '2 links verschränkt zusammen' : `${n}-mal 2 links verschränkt zusammen`) },
   C6R:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6R', zus: false, sym: 'zopf-r', erkl: 'Zopf nach rechts: 3 Maschen auf eine Hilfsnadel hinter die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach rechts verkreuzen' },
   C6L:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6L', zus: false, sym: 'zopf-l', erkl: 'Zopf nach links: 3 Maschen auf eine Hilfsnadel vor die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach links verkreuzen' },
   x:     { w: 0, b: 1, bild: ['x'], rr: 'x', leer: true, sym: '', erkl: 'keine Masche, überspringen' }
@@ -2101,7 +2103,14 @@ function htmlSchrift(k, aktiv) {
   const grenze = aktiv ? aktiv.a : k.P.r > pl.R ? rm.e.length : k.P.k;
   const mark = {};
   rm.e.forEach((u, i) => { if (aktiv && i >= aktiv.a && i < aktiv.e) mark[u.c] = ' jetzt'; else if (i < grenze) mark[u.c] = ' fertig'; });
-  let h = `<section class="card"><h2>${esc(sch.m.name)}</h2><div class="chart" style="--b:${B}">`;
+  // Rückreihen-Ansicht (Wunsch des Nutzers, 16.12.2026): "von vorne" wie in der Anleitung (jedes Kästchen zeigt,
+  // wie die Masche von vorne aussieht) oder "wie gestrickt" (in Rückreihen zeigt das Kästchen, was zu tun ist).
+  const flach = pl.art !== 'rund', gestrickt = flach && S.nutzer.einstellungen.rueckreihen === 'gestrickt';
+  const zeichenIn = (r, z) => (gestrickt && r % 2 === 0 ? ZEICHEN[z].rr : z);
+  let h = `<section class="card"><h2>${esc(sch.m.name)}</h2>`;
+  if (flach) h += `${seg('rrAnsicht', [['gestrickt', 'Wie gestrickt'], ['vorne', 'Von vorne']], gestrickt ? 'gestrickt' : 'vorne')}
+    <p class="hint">${gestrickt ? 'Rückreihen zeigen, was du strickst: Ein Punkt heisst links stricken, auch in Rückreihen.' : 'Wie in der Anleitung: Jedes Kästchen zeigt, wie die Masche von vorne aussieht. In Rückreihen strickst du darum das Gegenteil, die Ansage sagt es dir.'}</p>`;
+  h += `<div class="chart" style="--b:${B}">`;
   for (let r = pl.R; r >= 1; r--) {
     const z = sch.zeilen[r];
     const akt = r === zeigeR ? ' akt' : '', ber = z.berechnet ? ' ber' : '';
@@ -2110,15 +2119,16 @@ function htmlSchrift(k, aktiv) {
     const leer = `<span class="rn${akt}" aria-hidden="true"></span>`;
     h += links ? nrBtn : leer;
     for (const f of z.felder) {
-      const Z = ZEICHEN[f.z];
-      h += `<span class="zl${akt}${ber}${Z.leer ? ' leer' : ''}${f.b > 1 ? ' breit' : ''}${r === zeigeR ? mark[f.c] || '' : ''}"${f.b > 1 ? ` style="grid-column:span ${f.b}"` : ''}>${symHtml(f.z)}</span>`;
+      const zz = zeichenIn(r, f.z), Z = ZEICHEN[zz];
+      h += `<span class="zl${akt}${ber}${Z.leer ? ' leer' : ''}${f.b > 1 ? ' breit' : ''}${r === zeigeR ? mark[f.c] || '' : ''}"${f.b > 1 ? ` style="grid-column:span ${f.b}"` : ''}>${symHtml(zz)}</span>`;
     }
     h += links ? leer : nrBtn;
   }
   h += '</div>';
   const benutzt = new Set();
-  for (let r = 1; r <= pl.R; r++) for (const f of sch.zeilen[r].felder) benutzt.add(f.z);
-  h += '<div class="legende">' + [...benutzt].map(z => `<span class="sy${ZEICHEN[z].b > 1 ? ' breit' : ''}">${symHtml(z)}</span><span>${esc(ZEICHEN[z].erkl)}</span>`).join('') + '</div>';
+  for (let r = 1; r <= pl.R; r++) for (const f of sch.zeilen[r].felder) benutzt.add(zeichenIn(r, f.z));
+  const erkl = z => (gestrickt ? ZEICHEN[z].kurz || ZEICHEN[z].erkl : ZEICHEN[z].erkl);
+  h += '<div class="legende">' + [...benutzt].map(z => `<span class="sy${ZEICHEN[z].b > 1 ? ' breit' : ''}">${symHtml(z)}</span><span>${esc(erkl(z))}</span>`).join('') + '</div>';
   const ab = sch.m.abschnitte || [];
   if (ab.length) h += `<p class="hint">${ab.map((a, i) => `${W} ${a.ab}–${ab[i + 1] ? ab[i + 1].ab - 1 : pl.R}: ${esc(a.name)}${a.nadel ? ', Nadel ' + esc(a.nadel) : ''}`).join(' · ')}</p>`;
   if (sch.m.nurHinreihen) h += `<p class="hint">Gezeichnet sind nur die ${pl.art === 'rund' ? 'ungeraden Runden' : 'Hinreihen'}. Die übrigen (graue Nummern) berechnet die App: Maschen stricken, wie sie erscheinen.</p>`;
@@ -2177,6 +2187,9 @@ document.addEventListener('keydown', e => {
 });
 
 // ---------- Ereignisse ----------
+document.addEventListener('change', e => {
+  if (e.target.name === 'rrAnsicht' && e.target.closest('#app')) nutzerAendern({ 'einstellungen/rueckreihen': e.target.value === 'vorne' ? 'vorne' : 'gestrickt' });
+});
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
   if (!el) return;
