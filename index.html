@@ -234,7 +234,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's4';
+const VERSION = 's5';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -888,15 +888,23 @@ function htmlEinstellungen() {
     <ul class="liste">${namen.map(x => `<li><div>${esc(x.name)}</div><button class="xbtn" data-act="teilname-weg" data-id="${esc(x.id)}" aria-label="${esc(x.name)} löschen">✕</button></li>`).join('')}</ul>
     <form id="teilnameform" class="namenzeile" autocomplete="off"><input type="text" name="neu" maxlength="60" placeholder="Neuer Name" aria-label="Neuer Teil-Name" required><button class="btn small">Hinzufügen</button></form>
   </section>`;
-  const sitz = Object.entries(S.nutzer.sitzungen).sort((a, b) => b[1].beginn - a[1].beginn).slice(0, 10);
+  // Kurz halten (Wunsch des Nutzers, 15.12.2026): die neusten 5 offen, die übrigen geladenen zugeklappt.
+  // Die vollständige Geschichte gehört auf die spätere Statistik-Seite.
+  const sitz = Object.entries(S.nutzer.sitzungen).sort((a, b) => b[1].beginn - a[1].beginn);
+  const zeile = ([, x]) => `<li><div>${esc(sitzungZeile(x))}<small>${esc(sitzungDetail(x))}</small></div></li>`;
+  const mehr = sitz.slice(SITZUNGEN_OFFEN);
   h += `<section class="card"><h2>Strick-Sitzungen</h2>
-    <p class="hint">Die App schreibt seit Version s4 mit, wann und wie viel du strickst: im Strick-Modus mit Tempo, sonst bei jeder Positionsänderung von Hand. Daraus werden später Statistiken. Hier stehen die letzten ${sitz.length || ''} Einträge.</p>
-    ${sitz.length ? `<ul class="liste">${sitz.map(([, x]) => `<li><div>${esc(sitzungZeile(x))}<small>${esc(sitzungDetail(x))}</small></div></li>`).join('')}</ul>`
-      : '<p class="hint">Noch nichts aufgezeichnet.</p>'}
+    <p class="hint">Die App schreibt seit Version s4 mit, wann und wie viel du strickst: im Strick-Modus mit Tempo, sonst bei jeder Positionsänderung von Hand. Daraus werden später Statistiken.</p>
+    ${sitz.length ? `<ul class="liste">${sitz.slice(0, SITZUNGEN_OFFEN).map(zeile).join('')}</ul>` : '<p class="hint">Noch nichts aufgezeichnet.</p>'}
+    ${mehr.length ? `<details id="sitzungen-mehr"${sitzungenAufgeklappt ? ' open' : ''}><summary class="hint">${mehr.length} ältere Einträge</summary>
+      <ul class="liste">${mehr.map(zeile).join('')}</ul>
+      <p class="hint">Hier stehen höchstens die letzten ${SITZUNGEN_ANZEIGE}. Alle Einträge bleiben gespeichert und kommen später auf die Statistik-Seite.</p></details>` : ''}
   </section>`;
   h += `<p class="small">Strick-Assistent ${VERSION}</p>`;
   return `<main>${h}</main>`;
 }
+const SITZUNGEN_OFFEN = 5;
+let sitzungenAufgeklappt = false; // bleibt beim Neuzeichnen erhalten, etwa wenn ein anderes Gerät etwas abgleicht
 const uhr = ms => new Date(ms).toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
 function sitzungZeile(x) {
   const tag = new Date(x.beginn).toLocaleDateString('de-CH', { weekday: 'short', day: 'numeric', month: 'numeric' });
@@ -910,6 +918,8 @@ function sitzungDetail(x) {
   return teile.join(' · ');
 }
 function bindEinstellungen() {
+  const mehr = $('#sitzungen-mehr');
+  if (mehr) mehr.addEventListener('toggle', () => { sitzungenAufgeklappt = mehr.open; });
   const f = $('#teilnameform');
   if (f) f.addEventListener('submit', e => {
     e.preventDefault();
