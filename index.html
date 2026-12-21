@@ -246,7 +246,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's9';
+const VERSION = 's10';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -458,6 +458,12 @@ const ZEICHEN = {
   ssp:   { w: 2, b: 1, bild: ['re'], rr: 'ssk',   zus: true, sym: '╲•', erkl: '2 Maschen links verschränkt zusammenstricken', sag: n => (n === 1 ? '2 links verschränkt zusammen' : `${n}-mal 2 links verschränkt zusammen`) },
   C6R:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6R', zus: false, sym: 'zopf-r', erkl: 'Zopf nach rechts: 3 Maschen auf eine Hilfsnadel hinter die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach rechts verkreuzen' },
   C6L:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6L', zus: false, sym: 'zopf-l', erkl: 'Zopf nach links: 3 Maschen auf eine Hilfsnadel vor die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach links verkreuzen' },
+  // Abketten (seit s10): verbraucht 1 Masche, in der Reihe danach ist dort keine mehr (bild x). Wie die Masche
+  // erscheint: ab = rechte Masche (in Rückreihen links abketten), abl = linke Masche. Die Ansage fasst eine Folge
+  // zusammen und nennt die Masche, die danach auf der rechten Nadel bleibt (sie ist schon gestrickt), siehe rumpfSatz.
+  // Beim Zählen ("Masche 1 bis 4 von 120") zählen abgekettete Maschen mit, so hat auch eine ganz abgekettete Reihe Maschen.
+  ab:    { w: 1, b: 1, bild: ['x'], rr: 'abl', abk: 're', zus: true, sym: '∩', erkl: 'rechte Masche abketten, in Rückreihen links', kurz: 'rechts abketten', sag: n => `${n} rechts abketten` },
+  abl:   { w: 1, b: 1, bild: ['x'], rr: 'ab', abk: 'li', zus: true, sym: '∩•', erkl: 'linke Masche abketten, in Rückreihen rechts', kurz: 'links abketten', sag: n => `${n} links abketten` },
   x:     { w: 0, b: 1, bild: ['x'], rr: 'x', leer: true, sym: '', erkl: 'keine Masche, überspringen' }
 };
 // Zöpfe allgemein (seit s9, für eingefügte Strickschriften): "Z:3v:2li:3re" heisst 3 Maschen auf eine Hilfsnadel
@@ -564,7 +570,7 @@ function musterVon(t) {
   if (t.schrift) {
     let e = eigeneCache.get(t.schrift);
     if (!e) {
-      try { e = { id: textId(t.schrift), m: leseSchrift(t.schrift) }; schriftZeilen(e.id, e.m); }
+      try { const id = textId(t.schrift); e = { id, m: schriftZeilen(id, leseSchrift(t.schrift)).m }; }
       catch (err) { e = { fehler: err.message }; }
       eigeneCache.set(t.schrift, e);
     }
@@ -628,6 +634,11 @@ function schriftZeilen(id, m) {
       zeilen.push({ felder, berechnet: true });
     } else throw new Error(`Reihe ${r} fehlt in der Strickschrift`);
   }
+  // Nach dem Abketten aller Maschen bleibt eine berechnete Reihe ohne Maschen: weglassen
+  while (zeilen.length > 2 && zeilen[zeilen.length - 1].berechnet && zeilen[zeilen.length - 1].felder.every(f => ZEICHEN[f.z].leer)) {
+    zeilen.pop();
+    m.reihen = zeilen.length - 1;
+  }
   const out = { id, m, zeilen };
   schriftCache.set(id, out);
   return out;
@@ -653,11 +664,30 @@ function strickPlan(t) {
     });
     const vor = [0]; // vor[i] = Maschen auf der rechten Nadel vor Einheit i
     for (const u of e) vor.push(vor[vor.length - 1] + u.out);
-    // Variante A: X zählt Maschen, Zeichen über mehrere Maschen werden nie geteilt, ein Schritt endet am Reihenende
+    // Variante A: X zählt Maschen, Zeichen über mehrere Maschen werden nie geteilt, ein Schritt endet am Reihenende.
+    // Abketten: Die abgeketteten Maschen und die Masche, die danach auf der rechten Nadel bleibt, sind ein Block,
+    // der nie geteilt wird (beim Abketten der letzten wird diese Masche schon gestrickt).
+    const blockEnde = i => {
+      if (!ZEICHEN[e[i].a].abk) return i + 1;
+      let k = i;
+      while (k < e.length && ZEICHEN[e[k].a].abk) k++;
+      if (k < e.length) {
+        if (e[k].w !== 1 || e[k].out !== 1) throw new Error(`Reihe ${nrIn(sch.m, r)}: Nach dem Abketten muss eine einfache Masche kommen`);
+        k++;
+      }
+      return k;
+    };
     const schritte = [];
     for (let i = 0; i < e.length;) {
       let used = 0, j = i;
-      while (j < e.length && !(used + e[j].w > t.x && j > i)) { used += e[j].w; j++; }
+      while (j < e.length) {
+        const k = blockEnde(j);
+        let w = 0;
+        for (let q = j; q < k; q++) w += e[q].w;
+        if (used + w > t.x && j > i) break;
+        used += w;
+        j = k;
+      }
       schritte.push({ r, a: i, e: j });
       i = j;
     }
@@ -700,18 +730,38 @@ function rumpfSatz(pl, s) {
   const rm = pl.reihen[s.r], gruppen = [[]];
   for (let i = s.a; i < s.e;) {
     const a = rm.e[i].a;
+    if (ZEICHEN[a].abk) {
+      // "3 abketten: 1 rechts und 2 links." und danach, was die Masche auf der rechten Nadel ist
+      let k = i;
+      const arten = [];
+      while (k < s.e && ZEICHEN[rm.e[k].a].abk) {
+        const art = ZEICHEN[rm.e[k].a].abk, l = arten[arten.length - 1];
+        if (l && l.art === art) l.n++; else arten.push({ art, n: 1 });
+        k++;
+      }
+      gruppen.push([arten.length === 1 ? `${k - i} ${artWort(arten[0].art)} abketten`
+        : `${k - i} abketten: ` + aufzaehlung(arten.map(x => `${x.n} ${artWort(x.art)}`))], []);
+      if (k < s.e) {
+        const b = rm.e[k].a;
+        gruppen.push([b === 'RM' ? 'Die Masche auf der rechten Nadel ist die Randmasche' : `Die Masche auf der rechten Nadel ist schon die nächste: ${ZEICHEN[b].sag(1)}`], []);
+        k++;
+      } else if (k === rm.e.length) gruppen.push(['Faden durch die letzte Masche ziehen'], []);
+      i = k;
+      continue;
+    }
     let n = 1;
     if (ZEICHEN[a].zus) while (i + n < s.e && rm.e[i + n].a === a) n++;
     if (ZEICHEN[a].satz) gruppen.push([ZEICHEN[a].sag(n)], []);
     else gruppen[gruppen.length - 1].push(ZEICHEN[a].sag(n));
     i += n;
   }
-  // "und" vor dem letzten Glied klingt gesprochen wie eine Aufzählung statt wie eine Liste (Rückmeldung 15.12.2026)
   return gruppen.filter(g => g.length).map(teile => {
-    const t = teile.length > 1 ? teile.slice(0, -1).join(', ') + ' und ' + teile[teile.length - 1] : teile[0];
+    const t = aufzaehlung(teile);
     return t.charAt(0).toUpperCase() + t.slice(1) + '.';
   }).join(' ');
 }
+// "und" vor dem letzten Glied klingt gesprochen wie eine Aufzählung statt wie eine Liste (Rückmeldung 15.12.2026)
+const aufzaehlung = teile => (teile.length > 1 ? teile.slice(0, -1).join(', ') + ' und ' + teile[teile.length - 1] : teile[0]);
 const mmText = s => s.replace(/(\d)\s*mm\b/g, '$1 Millimeter');
 function abschnittSatz(pl, r) {
   const ab = pl.sch.m.abschnitte || [];
@@ -1538,8 +1588,7 @@ function dlgSchrift(pid, tid) {
     <div class="notice" id="schriftcheck" aria-live="polite" hidden></div>
     ${knoepfe(false)}`;
   const pruefe = text => {
-    const m = leseSchrift(text);
-    const sch = schriftZeilen(textId(text), m);
+    const sch = schriftZeilen(textId(text), leseSchrift(text)), m = sch.m;
     if (t.art !== 'rund') sch.zeilen.forEach((z, r) => {
       if (z && r % 2 === 0 && z.felder.some(f => ZEICHEN[f.z].satz)) throw new Error(`Reihe ${r} ist eine Rückreihe mit einem Zopf. Das kann die App noch nicht ansagen.`);
     });
