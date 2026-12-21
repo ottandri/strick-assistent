@@ -246,7 +246,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's10';
+const VERSION = 's11';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -439,7 +439,8 @@ function wo(t, st) {
 // ---------- Strickschrift ----------
 // Zeichen, wie sie in der Strickschrift stehen (Ansicht von vorne).
 //   w    = Maschen, die von der linken Nadel verbraucht werden (zählt für die Ansagegrösse X)
-//   b    = Kästchen in der Strickschrift = Maschen, die danach auf der rechten Nadel liegen
+//   b    = Kästchen in der Strickschrift = Maschen, die danach auf der rechten Nadel liegen (ausser aus ist gesetzt)
+//   aus  = Maschen danach, wenn es weniger sind als Kästchen (Zopf mit Abnahme)
 //   bild = wie die entstandenen Maschen von vorne aussehen (daraus werden nicht gezeichnete Rückreihen berechnet)
 //   rr   = was in einer Rückreihe zu tun ist (flach gestrickt, die Reihe wird von links nach rechts gelesen)
 //   zus  = gleiche Zeichen nacheinander zusammenfassen ("3 rechts")
@@ -454,8 +455,8 @@ const ZEICHEN = {
   U:     { w: 0, b: 1, bild: ['re'], rr: 'U',     zus: true, sym: '○', erkl: 'Umschlag, in der nächsten Reihe wie eine normale Masche stricken', sag: n => (n === 1 ? 'ein Umschlag' : `${n} Umschläge`) },
   k2tog: { w: 2, b: 1, bild: ['re'], rr: 'p2tog', zus: true, sym: '╱', erkl: '2 Maschen rechts zusammenstricken', sag: n => (n === 1 ? '2 rechts zusammen' : `${n}-mal 2 rechts zusammen`) },
   ssk:   { w: 2, b: 1, bild: ['re'], rr: 'ssp',   zus: true, sym: '╲', erkl: '2 Maschen rechts überzogen zusammenstricken: 1 Masche abheben, 1 rechts, die abgehobene darüberziehen', sag: n => (n === 1 ? '2 überzogen zusammen' : `${n}-mal 2 überzogen zusammen`) },
-  p2tog: { w: 2, b: 1, bild: ['re'], rr: 'k2tog', zus: true, sym: '╱•', erkl: '2 Maschen links zusammenstricken', sag: n => (n === 1 ? '2 links zusammen' : `${n}-mal 2 links zusammen`) },
-  ssp:   { w: 2, b: 1, bild: ['re'], rr: 'ssk',   zus: true, sym: '╲•', erkl: '2 Maschen links verschränkt zusammenstricken', sag: n => (n === 1 ? '2 links verschränkt zusammen' : `${n}-mal 2 links verschränkt zusammen`) },
+  p2tog: { w: 2, b: 1, bild: ['li'], rr: 'k2tog', zus: true, sym: '╱•', erkl: '2 Maschen links zusammenstricken', sag: n => (n === 1 ? '2 links zusammen' : `${n}-mal 2 links zusammen`) },
+  ssp:   { w: 2, b: 1, bild: ['li'], rr: 'ssk',   zus: true, sym: '╲•', erkl: '2 Maschen links verschränkt zusammenstricken', sag: n => (n === 1 ? '2 links verschränkt zusammen' : `${n}-mal 2 links verschränkt zusammen`) },
   C6R:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6R', zus: false, sym: 'zopf-r', erkl: 'Zopf nach rechts: 3 Maschen auf eine Hilfsnadel hinter die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach rechts verkreuzen' },
   C6L:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6L', zus: false, sym: 'zopf-l', erkl: 'Zopf nach links: 3 Maschen auf eine Hilfsnadel vor die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach links verkreuzen' },
   // Abketten (seit s10): verbraucht 1 Masche, in der Reihe danach ist dort keine mehr (bild x). Wie die Masche
@@ -471,20 +472,30 @@ const ZEICHEN = {
 // Maschen liegen danach rechts, die der Hilfsnadel links (bild, von links nach rechts). vorher = wie die Maschen
 // vor dem Kreuzen liegen: So zeichnen Anleitungen die linken Maschen im Zopf-Zeichen ein.
 // Ein Zopf ist in der Ansage ein eigener Satz (satz), weil er selbst Kommas enthält.
-const ZOPF = /^Z:([1-6])([vh]):([1-6])(re|li):([1-6])(re|li)$/;
+// Mit ":abn" am Schluss (seit s11) werden die letzten 2 Maschen der Hilfsnadel zusammengestrickt: "Z:3h:3re:3re:abn"
+// = 3 hinter, 3 rechts, dann 1 rechts und 2 rechts zusammen. Das Kästchen ganz links bleibt danach leer.
+const ZOPF = /^Z:([1-6])([vh]):([1-6])(re|li):([1-6])(re|li)(:abn)?$/;
 const artWort = a => (a === 're' ? 'rechts' : 'links');
 function zeichen(k) {
   if (Object.hasOwn(ZEICHEN, k)) return ZEICHEN[k];
   const m = ZOPF.exec(k);
   if (!m || m[1] !== m[5]) return null;
-  const n = Number(m[1]), vor = m[2] === 'v', j = Number(m[3]), a = m[4], h = m[6];
+  const n = Number(m[1]), vor = m[2] === 'v', j = Number(m[3]), a = m[4], h = m[6], abn = !!m[7];
+  if (abn && n < 2) return null;
   const wo = vor ? 'vor' : 'hinter';
-  return (ZEICHEN[k] = {
+  const hilfs = abn ? (n > 2 ? `${n - 2} ${artWort(h)} und ` : '') + `2 ${artWort(h)} zusammen` : `${n} ${artWort(h)}`;
+  const Z = {
     w: n + j, b: n + j, bild: [...Array(n).fill(h), ...Array(j).fill(a)], vorher: [...Array(j).fill(a), ...Array(n).fill(h)],
     rr: k, zus: false, satz: true, sym: vor ? 'zopf-v' : 'zopf-h',
     erkl: `Zopf: ${n === 1 ? '1 Masche' : `${n} Maschen`} auf eine Hilfsnadel ${wo} die Arbeit legen, ${j} ${artWort(a)}, dann ${n === 1 ? 'die Masche' : `die ${n} Maschen`} der Hilfsnadel ${artWort(h)}`,
-    sag: () => `Zopf: ${n} ${wo}, ${j} ${artWort(a)}, dann ${n} ${artWort(h)}`
-  });
+    sag: () => `Zopf: ${n} ${wo}, ${j} ${artWort(a)}, dann ${hilfs}`
+  };
+  if (abn) {
+    Z.bild[0] = 'x';
+    Z.aus = n + j - 1;
+    Z.erkl = `Zopf mit Abnahme: ${n} Maschen auf eine Hilfsnadel ${wo} die Arbeit legen, ${j} ${artWort(a)}, dann von der Hilfsnadel ${hilfs}stricken`;
+  }
+  return (ZEICHEN[k] = Z);
 }
 // Eingebaute Strickschriften. Nur frei Erfundenes: Der Code ist öffentlich, echte Anleitungen sind urheberrechtlich geschützt.
 // Zeilen von links nach rechts, wie gezeichnet; "li*2" = 2 Kästchen. Reihe 1 ist eine Hinreihe.
@@ -509,7 +520,8 @@ const MUSTER = {
 //   Name: Vorderteil
 //   Breite: 126                          Kästchen pro Reihe
 //   Reihen: 46                           optional, sonst die höchste Reihe (mit "Nur Hinreihen" die Rückreihe danach)
-//   Nur Hinreihen                        gerade Reihen sind nicht gezeichnet, die App berechnet sie
+//   Nur Hinreihen                        gerade Reihen fehlen meist, die App berechnet sie; eine gezeichnete
+//                                        Rückreihe (z. B. mit Abketten) steht von vorne gesehen da wie jede Reihe
 //   Abschnitt 11: Durchgang 3 | Reihe 3 | Nadel 4 mm
 //                                        ab Reihe 11 der Strickschrift; "Reihe 3" = so heisst diese Reihe in der
 //                                        Anleitung, angesagt und angezeigt wird ab hier 3, 4, 5 …
@@ -660,7 +672,7 @@ function strickPlan(t) {
     const e = (rueck ? felder : felder.slice().reverse()).map(f => {
       if (rueck && ZEICHEN[f.z].satz) throw new Error(`Reihe ${nrIn(sch.m, r)}: Zöpfe in Rückreihen kann die App noch nicht ansagen`);
       const a = rueck ? ZEICHEN[f.z].rr : f.z;
-      return { a, w: ZEICHEN[a].w, out: f.b, c: f.c };
+      return { a, w: ZEICHEN[a].w, out: ZEICHEN[f.z].aus ?? f.b, c: f.c };
     });
     const vor = [0]; // vor[i] = Maschen auf der rechten Nadel vor Einheit i
     for (const u of e) vor.push(vor[vor.length - 1] + u.out);
@@ -1615,9 +1627,11 @@ function dlgSchrift(pid, tid) {
       if (!text) return;
       try {
         const { m, gez } = pruefe(form.text.value.replace(/\s+$/, ''));
-        const ab = m.abschnitte.map(a => a.name).join(', ');
+        const ab = m.abschnitte.map(a => `«${a.name}»`).join(', ');
+        const rgez = Object.keys(m.zeilen).filter(r => r % 2 === 0).length;
+        const rueck = !m.nurHinreihen ? '' : rgez ? `, davon ${rgez === 1 ? '1 Rückreihe' : `${rgez} Rückreihen`}; die übrigen Rückreihen berechnet die App` : ', die Rückreihen berechnet die App';
         box.className = 'notice ok';
-        box.textContent = `Lesbar: «${m.name}», ${m.breite} Kästchen breit, ${m.reihen === 1 ? '1 Reihe' : `${m.reihen} Reihen`} (${gez} gezeichnet${m.nurHinreihen ? ', die Rückreihen berechnet die App' : ''})${ab ? `. Abschnitte: ${ab}` : ''}.`;
+        box.textContent = `Lesbar: «${m.name}», ${m.breite} Kästchen breit, ${m.reihen === 1 ? '1 Reihe' : `${m.reihen} Reihen`} (${gez} gezeichnet${rueck})${ab ? `. Abschnitte: ${ab}` : ''}.`;
       } catch (e) {
         box.className = 'notice err';
         box.textContent = 'Noch nicht lesbar: ' + e.message;
