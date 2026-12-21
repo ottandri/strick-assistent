@@ -55,6 +55,7 @@
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .notice { background: var(--warn-soft); color: var(--warn); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 15px; }
   .notice.err { background: var(--err-soft); color: var(--err); }
+  .notice.ok { background: var(--ok-soft); color: var(--ok); }
   .notice .actions { justify-content: flex-start; }
   .hint { font-size: 13px; color: var(--muted); font-weight: 400; }
   .empty { text-align: center; color: var(--muted); padding: 8px 10px 0; }
@@ -195,6 +196,13 @@
   .chart .zl.fertig { opacity: .35; }
   .chart .zl.jetzt { background: var(--accent); color: var(--accent-text); }
   .chart svg { width: 100%; height: 72%; }
+  .chartwrap { overflow-x: auto; position: relative; -webkit-overflow-scrolling: touch; }
+  .chart.weit { grid-template-columns: 30px repeat(var(--b), 19px) 30px; width: max-content; overflow: visible; }
+  .chart.weit > * { font-size: 11px; }
+  .chart.weit .rnl, .chart.weit .rnr { position: sticky; z-index: 1; }
+  .chart.weit .rnl { left: 0; box-shadow: 1px 0 0 var(--border); }
+  .chart.weit .rnr { right: 0; box-shadow: -1px 0 0 var(--border); }
+  textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; min-height: 180px; white-space: pre; overflow-x: auto; }
   .legende { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; font-size: 14px; align-items: center; }
   .legende .sy { width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 15px; justify-self: center; }
   .legende .sy.breit { width: 64px; }
@@ -238,7 +246,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's8';
+const VERSION = 's9';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -257,6 +265,7 @@ const STATUS = { offen: 'Offen', arbeit: 'In Arbeit', fertig: 'Fertig' };
 const TEIL_VORSCHLAEGE = ['Rückenteil', 'Vorderteil', 'Linkes Vorderteil', 'Rechtes Vorderteil', 'Ärmel', 'Kragen', 'Bündchen', 'Blende', 'Kapuze', 'Tasche', 'Mütze', 'Schal', 'Socke', 'Handschuh'];
 const DOPPELT = /ärmel|socke|handschuh|stulpe|fäustling/i;
 const EIGEN_NAME = '__eigen__';
+const EIGENE_SCHRIFT = '__eingefuegt__', SCHRIFT_MAX = 300000; // Auswahlwert für eine eingefügte Strickschrift, deren Höchstlänge
 const IDEEN_MAX = 25, IDEE_ZEICHEN = 5000;
 
 const K_LOKAL = 'strick-daten-lokal';
@@ -317,6 +326,7 @@ function normTeil(t) {
     x: zahl(t.x, 1, 99, STANDARD_X),
     nadeln: txt(t.nadeln),
     muster: MUSTER[t.muster] ? t.muster : null,
+    schrift: typeof t.schrift === 'string' && t.schrift.trim() ? t.schrift.slice(0, SCHRIFT_MAX) : '',
     stand: istObj(t.stand) ? t.stand : {}
   };
 }
@@ -413,8 +423,15 @@ function wo(t, st) {
   if (st.status === 'offen' && st.reihe === 1 && !st.masche) return 'Noch nicht begonnen';
   const tot = reihenTotal(t);
   if (tot && st.reihe > tot) return 'Ende der Strickschrift';
-  let s = `${reiheWort(t)} ${st.reihe}`;
-  if (tot) s += ` von ${tot}`;
+  const q = musterSicher(t);
+  let s;
+  if (q && mitNummern(q.m) && st.reihe <= q.m.reihen) {
+    const a = abschnittIn(q.m, st.reihe);
+    s = `${a ? a.name + ', ' : ''}${reiheWort(t)} ${nrIn(q.m, st.reihe)} (${st.reihe}${tot ? ` von ${tot}` : ''})`;
+  } else {
+    s = `${reiheWort(t)} ${st.reihe}`;
+    if (tot) s += ` von ${tot}`;
+  }
   if (st.masche) s += ` · ${st.masche} M gestrickt`;
   return s;
 }
@@ -443,6 +460,26 @@ const ZEICHEN = {
   C6L:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6L', zus: false, sym: 'zopf-l', erkl: 'Zopf nach links: 3 Maschen auf eine Hilfsnadel vor die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach links verkreuzen' },
   x:     { w: 0, b: 1, bild: ['x'], rr: 'x', leer: true, sym: '', erkl: 'keine Masche, überspringen' }
 };
+// Zöpfe allgemein (seit s9, für eingefügte Strickschriften): "Z:3v:2li:3re" heisst 3 Maschen auf eine Hilfsnadel
+// vor (v) oder hinter (h) die Arbeit, 2 links, dann die 3 Maschen der Hilfsnadel rechts. Die zuerst gestrickten
+// Maschen liegen danach rechts, die der Hilfsnadel links (bild, von links nach rechts). vorher = wie die Maschen
+// vor dem Kreuzen liegen: So zeichnen Anleitungen die linken Maschen im Zopf-Zeichen ein.
+// Ein Zopf ist in der Ansage ein eigener Satz (satz), weil er selbst Kommas enthält.
+const ZOPF = /^Z:([1-6])([vh]):([1-6])(re|li):([1-6])(re|li)$/;
+const artWort = a => (a === 're' ? 'rechts' : 'links');
+function zeichen(k) {
+  if (Object.hasOwn(ZEICHEN, k)) return ZEICHEN[k];
+  const m = ZOPF.exec(k);
+  if (!m || m[1] !== m[5]) return null;
+  const n = Number(m[1]), vor = m[2] === 'v', j = Number(m[3]), a = m[4], h = m[6];
+  const wo = vor ? 'vor' : 'hinter';
+  return (ZEICHEN[k] = {
+    w: n + j, b: n + j, bild: [...Array(n).fill(h), ...Array(j).fill(a)], vorher: [...Array(j).fill(a), ...Array(n).fill(h)],
+    rr: k, zus: false, satz: true, sym: vor ? 'zopf-v' : 'zopf-h',
+    erkl: `Zopf: ${n === 1 ? '1 Masche' : `${n} Maschen`} auf eine Hilfsnadel ${wo} die Arbeit legen, ${j} ${artWort(a)}, dann ${n === 1 ? 'die Masche' : `die ${n} Maschen`} der Hilfsnadel ${artWort(h)}`,
+    sag: () => `Zopf: ${n} ${wo}, ${j} ${artWort(a)}, dann ${n} ${artWort(h)}`
+  });
+}
 // Eingebaute Strickschriften. Nur frei Erfundenes: Der Code ist öffentlich, echte Anleitungen sind urheberrechtlich geschützt.
 // Zeilen von links nach rechts, wie gezeichnet; "li*2" = 2 Kästchen. Reihe 1 ist eine Hinreihe.
 const MUSTER = {
@@ -460,22 +497,123 @@ const MUSTER = {
     abschnitte: [{ ab: 1, name: 'Bündchen', nadel: '3,5 mm' }, { ab: 5, name: 'Zopfmuster', nadel: '4 mm' }]
   }
 };
+// ---------- Eingefügte Strickschriften (seit s9) ----------
+// Eigene Strickschriften (zum Beispiel aus einer Anleitung übertragen) stehen als Text im Teil (Feld "schrift"),
+// also nur im Konto des Nutzers, nie im öffentlichen Code. Format, Zeile für Zeile ("#" am Anfang = Kommentar):
+//   Name: Vorderteil
+//   Breite: 126                          Kästchen pro Reihe
+//   Reihen: 46                           optional, sonst die höchste Reihe (mit "Nur Hinreihen" die Rückreihe danach)
+//   Nur Hinreihen                        gerade Reihen sind nicht gezeichnet, die App berechnet sie
+//   Abschnitt 11: Durchgang 3 | Reihe 3 | Nadel 4 mm
+//                                        ab Reihe 11 der Strickschrift; "Reihe 3" = so heisst diese Reihe in der
+//                                        Anleitung, angesagt und angezeigt wird ab hier 3, 4, 5 …
+//   1: RM li*2 Z:3v:2li:3re re*6 …       eine Reihe, von links nach rechts wie gezeichnet (Zeichen siehe ZEICHEN)
+function leseSchrift(text) {
+  const m = { name: '', breite: 0, reihen: 0, nurHinreihen: false, zeilen: {}, abschnitte: [] };
+  const fehler = (nr, s) => { throw new Error(`Zeile ${nr}: ${s}`); };
+  String(text).split(/\r?\n/).forEach((roh, i) => {
+    const z = roh.trim(), nr = i + 1;
+    let x;
+    if (!z || z.startsWith('#')) return;
+    if ((x = /^name\s*:\s*(.+)$/i.exec(z))) m.name = x[1].trim().slice(0, 80);
+    else if ((x = /^breite\s*:\s*(\d+)$/i.exec(z))) m.breite = Number(x[1]);
+    else if ((x = /^reihen\s*:\s*(\d+)$/i.exec(z))) m.reihen = Number(x[1]);
+    else if (/^nur hinreihen$/i.test(z)) m.nurHinreihen = true;
+    else if ((x = /^abschnitt\s+(\d+)\s*:\s*(.*)$/i.exec(z))) {
+      const [name, ...angaben] = x[2].split('|').map(s => s.trim());
+      if (!name) fehler(nr, 'Abschnitt ohne Namen.');
+      const a = { ab: Number(x[1]), name: name.slice(0, 60) };
+      for (const o of angaben) {
+        let y;
+        if ((y = /^nadel\s+(.+)$/i.exec(o))) a.nadel = y[1].slice(0, 40);
+        else if ((y = /^reihe\s+(\d+)$/i.exec(o))) a.nr = Number(y[1]);
+        else fehler(nr, `«${o}» nicht verstanden. Möglich sind «Reihe 3» und «Nadel 4 mm».`);
+      }
+      m.abschnitte.push(a);
+    } else if ((x = /^(?:reihe\s+)?(\d+)\s*:\s*(.+)$/i.exec(z))) {
+      const r = Number(x[1]);
+      if (m.zeilen[r]) fehler(nr, `Reihe ${r} kommt doppelt vor.`);
+      m.zeilen[r] = x[2];
+    } else fehler(nr, `«${z.slice(0, 40)}» nicht verstanden.`);
+  });
+  if (!m.name) throw new Error('Es fehlt die Zeile «Name: …».');
+  if (!(m.breite >= 1 && m.breite <= 500)) throw new Error('Es fehlt die Zeile «Breite: …» (Kästchen pro Reihe, höchstens 500).');
+  const nummern = Object.keys(m.zeilen).map(Number);
+  if (!nummern.length) throw new Error('Keine Reihen gefunden. Eine Reihe sieht so aus: «1: RM re*10 RM».');
+  const hoechste = Math.max(...nummern);
+  if (!m.reihen) m.reihen = m.nurHinreihen && hoechste % 2 ? hoechste + 1 : hoechste;
+  if (m.reihen > 2000) throw new Error('Höchstens 2000 Reihen.');
+  if (hoechste > m.reihen) throw new Error(`Reihe ${hoechste} liegt nach «Reihen: ${m.reihen}».`);
+  m.abschnitte.sort((a, b) => a.ab - b.ab);
+  m.abschnitte.forEach((a, i) => {
+    if (a.ab < 1 || a.ab > m.reihen) throw new Error(`Abschnitt «${a.name}» beginnt bei Reihe ${a.ab}, die Strickschrift hat ${m.reihen}.`);
+    if (i && m.abschnitte[i - 1].ab === a.ab) throw new Error(`Zwei Abschnitte beginnen bei Reihe ${a.ab}.`);
+    if (a.nr && (a.nr - a.ab) % 2) throw new Error(`Abschnitt «${a.name}»: Reihe ${a.ab} ist eine ${a.ab % 2 ? 'Hinreihe' : 'Rückreihe'}, «Reihe ${a.nr}» nicht.`);
+  });
+  return m;
+}
+// Text-Prüfsumme, damit Strickplan und Ansagen einer eingefügten Strickschrift zu genau diesem Text gehören
+function textId(s) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return 'e' + (h >>> 0).toString(36) + s.length.toString(36);
+}
+const eigeneCache = new Map();
+// Strickschrift eines Teils: { id, m } oder null. Wirft, wenn eine eingefügte Strickschrift fehlerhaft ist.
+function musterVon(t) {
+  if (t.schrift) {
+    let e = eigeneCache.get(t.schrift);
+    if (!e) {
+      try { e = { id: textId(t.schrift), m: leseSchrift(t.schrift) }; schriftZeilen(e.id, e.m); }
+      catch (err) { e = { fehler: err.message }; }
+      eigeneCache.set(t.schrift, e);
+    }
+    if (e.fehler) throw new Error(e.fehler);
+    return e;
+  }
+  return MUSTER[t.muster] ? { id: t.muster, m: MUSTER[t.muster] } : null;
+}
+const hatSchrift = t => !!(t.schrift || MUSTER[t.muster]);
+function musterSicher(t) {
+  try { return musterVon(t); } catch (e) { return null; }
+}
 function reihenTotal(t) {
-  return t.reihenGesamt || (MUSTER[t.muster] ? MUSTER[t.muster].reihen : null);
+  const q = musterSicher(t);
+  return t.reihenGesamt || (q ? q.m.reihen : null);
+}
+// Abschnitte und Reihennummern wie in der Anleitung ("Abschnitt 11: Durchgang 3 | Reihe 3")
+function abschnittIn(m, r) {
+  let a = null;
+  for (const x of m.abschnitte || []) if (x.ab <= r) a = x;
+  return a;
+}
+function nrIn(m, r) {
+  const a = abschnittIn(m, r);
+  return a && a.nr ? a.nr + r - a.ab : r;
+}
+const mitNummern = m => (m.abschnitte || []).some(a => a.nr);
+// Reihe der Strickschrift zu einer genannten Nummer: zuerst im Abschnitt, in dem man gerade ist
+function reiheMitNr(m, n, beiR) {
+  if (!mitNummern(m)) return n >= 1 && n <= m.reihen ? n : null;
+  const a = abschnittIn(m, Math.min(beiR, m.reihen));
+  const ab = a ? a.ab : 1, i = (m.abschnitte || []).indexOf(a), bis = a && m.abschnitte[i + 1] ? m.abschnitte[i + 1].ab - 1 : m.reihen;
+  for (let r = ab; r <= bis; r++) if (nrIn(m, r) === n) return r;
+  return null;
 }
 
 const schriftCache = new Map();
-function schriftZeilen(id) {
+function schriftZeilen(id, m) {
   if (schriftCache.has(id)) return schriftCache.get(id);
-  const m = MUSTER[id];
   if (!m) throw new Error('Unbekannte Strickschrift');
   const lies = (spec, r) => {
     const felder = [];
     let c = 0;
     for (const tok of spec.trim().split(/\s+/)) {
-      const [k, n] = tok.split('*');
-      if (!ZEICHEN[k]) throw new Error(`Reihe ${r}: unbekanntes Zeichen ${k}`);
-      for (let i = 0; i < (n ? Number(n) : 1); i++) { felder.push({ z: k, c, b: ZEICHEN[k].b }); c += ZEICHEN[k].b; }
+      const [k, n, rest] = tok.split('*');
+      const Z = zeichen(k), anz = n === undefined ? 1 : Number(n);
+      if (!Z) throw new Error(`Reihe ${r}: unbekanntes Zeichen «${k}»`);
+      if (rest !== undefined || !Number.isInteger(anz) || anz < 1 || anz > 500) throw new Error(`Reihe ${r}: «${tok}» nicht verstanden`);
+      for (let i = 0; i < anz; i++) { felder.push({ z: k, c, b: Z.b }); c += Z.b; }
     }
     if (c !== m.breite) throw new Error(`Reihe ${r} hat ${c} statt ${m.breite} Kästchen`);
     return felder;
@@ -490,7 +628,7 @@ function schriftZeilen(id) {
       zeilen.push({ felder, berechnet: true });
     } else throw new Error(`Reihe ${r} fehlt in der Strickschrift`);
   }
-  const out = { m, zeilen };
+  const out = { id, m, zeilen };
   schriftCache.set(id, out);
   return out;
 }
@@ -498,15 +636,18 @@ function schriftZeilen(id) {
 // Strickplan eines Teils: jede Reihe in Strickreihenfolge, aufgeteilt in Ansage-Schritte (Variante A).
 const planCache = new Map();
 function strickPlan(t) {
-  const key = `${t.muster}|${t.art}|${t.x}`;
+  const q = musterVon(t);
+  if (!q) throw new Error('Dieses Teil hat keine Strickschrift');
+  const key = `${q.id}|${t.art}|${t.x}`;
   if (planCache.has(key)) return planCache.get(key);
-  const sch = schriftZeilen(t.muster);
+  const sch = schriftZeilen(q.id, q.m);
   const pl = { key, sch, R: sch.m.reihen, art: t.art, x: t.x, reihen: [null] };
   for (let r = 1; r <= pl.R; r++) {
     const rueck = t.art !== 'rund' && r % 2 === 0;
     const felder = sch.zeilen[r].felder.filter(f => !ZEICHEN[f.z].leer);
     // Hinreihen und Runden von rechts nach links, Rückreihen von links nach rechts
     const e = (rueck ? felder : felder.slice().reverse()).map(f => {
+      if (rueck && ZEICHEN[f.z].satz) throw new Error(`Reihe ${nrIn(sch.m, r)}: Zöpfe in Rückreihen kann die App noch nicht ansagen`);
       const a = rueck ? ZEICHEN[f.z].rr : f.z;
       return { a, w: ZEICHEN[a].w, out: f.b, c: f.c };
     });
@@ -542,28 +683,34 @@ function schrittVor(pl, P) {
   if (P.r > 1) { const sch = pl.reihen[P.r - 1].schritte; return sch[sch.length - 1] || null; }
   return null;
 }
-function abschnittBei(pl, r) {
-  let a = null;
-  for (const x of pl.sch.m.abschnitte || []) if (x.ab <= r) a = x;
-  return a;
+const abschnittBei = (pl, r) => abschnittIn(pl.sch.m, r);
+const nrVon = (pl, r) => nrIn(pl.sch.m, r);
+// "Durchgang 3, Reihe 7" bei Strickschriften mit Reihennummern wie in der Anleitung, sonst "Reihe 7"
+function reiheText(pl, r, trenn = ', ') {
+  const a = mitNummern(pl.sch.m) ? abschnittBei(pl, r) : null;
+  return `${a ? a.name + trenn : ''}${reiheOderRunde(pl)} ${nrVon(pl, r)}`;
 }
 
 // ---------- Ansage-Texte ----------
 // Jede Ansage besteht aus ganzen Sätzen. Für jeden Satz liegt eine Tonaufnahme von Ingrid auf dem Gerät.
 const reiheOderRunde = pl => (pl.art === 'rund' ? 'Runde' : 'Reihe');
-const kopfSatz = (pl, r) => (pl.art === 'rund' ? `Runde ${r}.` : `Reihe ${r}, ${r % 2 ? 'Hinreihe' : 'Rückreihe'}.`);
+const kopfSatz = (pl, r) => (pl.art === 'rund' ? `Runde ${nrVon(pl, r)}.` : `Reihe ${nrVon(pl, r)}, ${r % 2 ? 'Hinreihe' : 'Rückreihe'}.`);
 function rumpfSatz(pl, s) {
-  const rm = pl.reihen[s.r], teile = [];
+  // Ein Zopf (satz) ist ein eigener Satz, weil er selbst Kommas enthält; alles andere wird zur Aufzählung.
+  const rm = pl.reihen[s.r], gruppen = [[]];
   for (let i = s.a; i < s.e;) {
     const a = rm.e[i].a;
     let n = 1;
     if (ZEICHEN[a].zus) while (i + n < s.e && rm.e[i + n].a === a) n++;
-    teile.push(ZEICHEN[a].sag(n));
+    if (ZEICHEN[a].satz) gruppen.push([ZEICHEN[a].sag(n)], []);
+    else gruppen[gruppen.length - 1].push(ZEICHEN[a].sag(n));
     i += n;
   }
   // "und" vor dem letzten Glied klingt gesprochen wie eine Aufzählung statt wie eine Liste (Rückmeldung 15.12.2026)
-  const t = teile.length > 1 ? teile.slice(0, -1).join(', ') + ' und ' + teile[teile.length - 1] : teile[0];
-  return t.charAt(0).toUpperCase() + t.slice(1) + '.';
+  return gruppen.filter(g => g.length).map(teile => {
+    const t = teile.length > 1 ? teile.slice(0, -1).join(', ') + ' und ' + teile[teile.length - 1] : teile[0];
+    return t.charAt(0).toUpperCase() + t.slice(1) + '.';
+  }).join(' ');
 }
 const mmText = s => s.replace(/(\d)\s*mm\b/g, '$1 Millimeter');
 function abschnittSatz(pl, r) {
@@ -594,7 +741,8 @@ function schrittSaetze(pl, s, kopf, abschnitt) {
 }
 const ANFANG_WEITER = stueck('Anfang der Strickschrift.', 'Sag Weiter.');
 const NICHTS_WEITER = stueck('Noch nichts angesagt.', 'Sag Weiter.');
-const nichtDa = pl => stueck(`Diese ${reiheOderRunde(pl)} gibt es nicht.`, `Die Strickschrift hat ${pl.R} ${reiheOderRunde(pl)}n.`);
+const nichtDa = pl => (mitNummern(pl.sch.m) ? `Diese ${reiheOderRunde(pl)} gibt es in diesem Abschnitt nicht.`
+  : stueck(`Diese ${reiheOderRunde(pl)} gibt es nicht.`, `Die Strickschrift hat ${pl.R} ${reiheOderRunde(pl)}n.`));
 function festeSaetze(pl) {
   return ['Ende der Strickschrift.', NICHTS_WEITER, ANFANG_WEITER, 'Sag Weiter.', 'Zurück.', nichtDa(pl),
     'Pause. Sag Start, um weiterzumachen.', `${reiheOderRunde(pl)}nanfang.`];
@@ -866,9 +1014,11 @@ function htmlProjekt(pid) {
       h += `<div class="instrow"><button class="inst" data-act="position" data-pid="${esc(pid)}" data-tid="${esc(tid)}" data-s="${i.key}" aria-label="${esc(`${teilName(t, i.nr)}: ${[STATUS[i.stand.status], wo(t, i.stand)].filter(Boolean).join(', ')}. Position ändern`)}">
         <span class="line">${t.anzahl === 2 ? `<span class="nr">${i.nr}.</span>` : ''}<span class="status ${i.stand.status}">${STATUS[i.stand.status]}</span><span class="where">${esc(wo(t, i.stand))}</span></span>
         ${i.stand.status === 'arbeit' && a !== null ? `<span class="barrow"><span class="bar"><i style="width:${Math.round(a * 100)}%"></i></span><span>${Math.round(a * 100)} %</span></span>` : ''}
-      </button>${t.muster ? `<a class="btn small primary strickbtn" href="#/s/${encodeURIComponent(pid)}/${encodeURIComponent(tid)}/${i.key}" aria-label="${esc(teilName(t, i.nr))} stricken">Stricken</a>` : ''}</div>`;
+      </button>${hatSchrift(t) ? `<a class="btn small primary strickbtn" href="#/s/${encodeURIComponent(pid)}/${encodeURIComponent(tid)}/${i.key}" aria-label="${esc(teilName(t, i.nr))} stricken">Stricken</a>` : ''}</div>`;
     }
-    h += `<div class="meta"><span>Ansage: ${t.x} M</span>${t.muster ? `<span>${esc(MUSTER[t.muster].name)}</span>` : ''}${t.nadeln ? `<span>Nadeln: ${esc(t.nadeln)}</span>` : ''}
+    const q = musterSicher(t);
+    h += `<div class="meta"><span>Ansage: ${t.x} M</span>${hatSchrift(t) ? `<span>${q ? esc(q.m.name) : 'Strickschrift fehlerhaft'}</span>` : ''}${t.nadeln ? `<span>Nadeln: ${esc(t.nadeln)}</span>` : ''}
+      <button class="linkbtn" data-act="schrift-einfuegen" data-pid="${esc(pid)}" data-tid="${esc(tid)}">Strickschrift einfügen</button>
       <button class="linkbtn" data-act="teil-bearbeiten" data-pid="${esc(pid)}" data-tid="${esc(tid)}">Bearbeiten</button></div></article>`;
   }
   h += `<button class="tile add part" data-act="teil-neu" data-pid="${esc(pid)}"><span>+</span>Teil hinzufügen</button></section>`;
@@ -1262,12 +1412,14 @@ function dlgTeil(pid, tid) {
     </div>
     <p class="hint">Reihen gesamt braucht es für den Fortschritt in Prozent, später kommt die Zahl aus der Strickschrift. X ist die Anzahl Maschen, die pro «Weiter» angesagt werden.</p>
     <label class="f">Nadeln<input type="text" name="nadeln" value="${esc(t.nadeln)}" maxlength="160" placeholder="z. B. Bündchen 3,5 mm, danach 4 mm Rundnadel 80 cm"></label>
-    <label class="f">Strickschrift<select name="muster"><option value="">Keine</option>${Object.entries(MUSTER).map(([id, m]) =>
-      `<option value="${id}" ${t.muster === id ? 'selected' : ''}>${esc(m.name)}, ${m.breite} M × ${m.reihen} R</option>`).join('')}</select></label>
-    <p class="hint">Mit einer Strickschrift gibt es den Strick-Modus mit Ansagen. Die Test-Strickschrift ist frei erfunden und zum Ausprobieren gedacht, eigene Strickschriften lassen sich später eingeben.</p>
+    <label class="f">Strickschrift<select name="muster"><option value="">Keine</option>${t.schrift ? `<option value="${EIGENE_SCHRIFT}" selected>Eingefügt: ${esc(musterSicher(t) ? musterSicher(t).m.name : 'fehlerhaft')}</option>` : ''}${Object.entries(MUSTER).map(([id, m]) =>
+      `<option value="${id}" ${!t.schrift && t.muster === id ? 'selected' : ''}>${esc(m.name)}, ${m.breite} M × ${m.reihen} R</option>`).join('')}</select></label>
+    <p class="hint">Mit einer Strickschrift gibt es den Strick-Modus mit Ansagen. Die Test-Strickschrift ist frei erfunden und zum Ausprobieren gedacht. Eine eigene fügst du beim Teil mit «Strickschrift einfügen» ein.</p>
     ${knoepfe(!neu)}`;
   oeffneDialog(inhalt, form => {
     const now = Date.now();
+    const behalten = form.muster.value === EIGENE_SCHRIFT;
+    if (t.schrift && !behalten && !confirm('Damit wird die eingefügte Strickschrift aus diesem Teil entfernt. Weiter?')) return false;
     const muster = MUSTER[form.muster.value] ? form.muster.value : null;
     const eigen = form.namewahl.value === EIGEN_NAME;
     const name = (eigen ? form.eigenname.value : form.namewahl.value).trim().slice(0, 60);
@@ -1276,11 +1428,12 @@ function dlgTeil(pid, tid) {
       name,
       art: form.art.value === 'rund' ? 'rund' : 'flach',
       anzahl: form.anzahl.value === '2' ? 2 : 1,
-      reihenGesamt: zahl(form.reihenGesamt.value, 1, 99999, null) || (muster ? MUSTER[muster].reihen : null),
+      reihenGesamt: zahl(form.reihenGesamt.value, 1, 99999, null) || (muster ? MUSTER[muster].reihen : behalten ? reihenTotal(t) : null),
       x: zahl(form.x.value, 1, 99, STANDARD_X),
       nadeln: form.nadeln.value.trim(),
       muster
     };
+    if (t.schrift && !behalten) werte.schrift = null;
     if (neu) {
       if (eigen) teilnameHinzu(name);
       aendern({ [`${pid}/teile/${neueId()}`]: ohneLeere({ ...werte, reihenfolge: now }), [`${pid}/geaendert`]: now });
@@ -1344,11 +1497,13 @@ function dlgPosition(pid, tid, s) {
     sitzungManuell(pid, tid, s, st, neu);
     aendern({ [`${pid}/teile/${tid}/stand/${s}`]: neu, [`${pid}/geaendert`]: now });
   }, form => {
+    const q = musterSicher(t);
     const hint = () => {
       const r = zahl(form.reihe.value, 1, 99999, 1);
       const teile = [];
+      if (q && mitNummern(q.m) && r <= q.m.reihen) { const a = abschnittIn(q.m, r); teile.push(`${a ? a.name + ', ' : ''}${R} ${nrIn(q.m, r)} der Anleitung`); }
       if (t.art === 'flach') teile.push(r % 2 ? 'Hinreihe' : 'Rückreihe');
-      if (t.reihenGesamt) teile.push(`von ${t.reihenGesamt}`);
+      if (reihenTotal(t)) teile.push(`von ${reihenTotal(t)}`);
       $('#reihehint', form).textContent = teile.join(' · ');
     };
     const autoStatus = () => {
@@ -1367,6 +1522,74 @@ function dlgPosition(pid, tid, s) {
     form.reihe.addEventListener('input', () => { autoStatus(); hint(); });
     form.masche.addEventListener('input', autoStatus);
     hint();
+  });
+}
+
+// Strickschrift einfügen (seit s9): Text aus dem Chat mit Claude oder aus einer Textdatei. Wird sofort geprüft;
+// gespeichert wird nur, was die App ohne Fehler lesen kann. Der Stand des Teils bleibt, so lässt sich eine
+// verlängerte Fassung derselben Strickschrift einfügen, ohne die Position zu verlieren.
+function dlgSchrift(pid, tid) {
+  const t = S.projekte[pid].teile[tid];
+  const inhalt = `<h2>Strickschrift einfügen</h2>
+    <p class="hint">Für «${esc(t.name)}». Füge den Text der Strickschrift ein oder lade die Textdatei. Gespeichert wird sie nur in deinem Konto.</p>
+    <label class="f">Text<textarea name="text" class="mono" rows="10" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" maxlength="${SCHRIFT_MAX}">${esc(t.schrift)}</textarea></label>
+    <div class="actions"><label class="btn small">Textdatei laden<input type="file" id="schriftdatei" accept=".txt,text/plain" hidden></label>
+      ${t.schrift ? '<span class="spacer"></span><button type="button" class="btn small danger" id="schriftweg">Entfernen</button>' : ''}</div>
+    <div class="notice" id="schriftcheck" aria-live="polite" hidden></div>
+    ${knoepfe(false)}`;
+  const pruefe = text => {
+    const m = leseSchrift(text);
+    const sch = schriftZeilen(textId(text), m);
+    if (t.art !== 'rund') sch.zeilen.forEach((z, r) => {
+      if (z && r % 2 === 0 && z.felder.some(f => ZEICHEN[f.z].satz)) throw new Error(`Reihe ${r} ist eine Rückreihe mit einem Zopf. Das kann die App noch nicht ansagen.`);
+    });
+    const gez = sch.zeilen.filter(z => z && !z.berechnet).length;
+    return { m, gez };
+  };
+  oeffneDialog(inhalt, form => {
+    const text = form.text.value.replace(/\s+$/, '');
+    let ok;
+    try { ok = pruefe(text); } catch (e) {
+      const box = $('#schriftcheck', form);
+      box.hidden = false; box.className = 'notice err'; box.textContent = 'Noch nicht lesbar: ' + e.message;
+      form.text.focus();
+      return false;
+    }
+    const now = Date.now(), b = `${pid}/teile/${tid}`;
+    aendern({ [`${b}/schrift`]: text, [`${b}/muster`]: null, [`${b}/reihenGesamt`]: ok.m.reihen, [`${pid}/geaendert`]: now });
+    melde(`Strickschrift «${ok.m.name}» gespeichert.`);
+  }, form => {
+    const box = $('#schriftcheck', form);
+    const zeige = () => {
+      const text = form.text.value.trim();
+      box.hidden = !text;
+      if (!text) return;
+      try {
+        const { m, gez } = pruefe(form.text.value.replace(/\s+$/, ''));
+        const ab = m.abschnitte.map(a => a.name).join(', ');
+        box.className = 'notice ok';
+        box.textContent = `Lesbar: «${m.name}», ${m.breite} Kästchen breit, ${m.reihen === 1 ? '1 Reihe' : `${m.reihen} Reihen`} (${gez} gezeichnet${m.nurHinreihen ? ', die Rückreihen berechnet die App' : ''})${ab ? `. Abschnitte: ${ab}` : ''}.`;
+      } catch (e) {
+        box.className = 'notice err';
+        box.textContent = 'Noch nicht lesbar: ' + e.message;
+      }
+    };
+    let warte = null;
+    form.text.addEventListener('input', () => { clearTimeout(warte); warte = setTimeout(zeige, 300); });
+    $('#schriftdatei', form).addEventListener('change', async e => {
+      const datei = e.target.files && e.target.files[0];
+      if (!datei) return;
+      if (datei.size > SCHRIFT_MAX * 4) { melde('Diese Datei ist zu gross für eine Strickschrift.', 'err'); return; }
+      form.text.value = (await datei.text()).slice(0, SCHRIFT_MAX);
+      zeige();
+    });
+    const weg = $('#schriftweg', form);
+    if (weg) weg.addEventListener('click', () => {
+      if (!confirm(`Die eingefügte Strickschrift aus «${t.name}» entfernen? Der Stand des Teils bleibt.`)) return;
+      $('#dlg').close();
+      aendern({ [`${pid}/teile/${tid}/schrift`]: null, [`${pid}/geaendert`]: Date.now() });
+    });
+    zeige();
   });
 }
 
@@ -1412,7 +1635,7 @@ const ansagePraefix = `${ANSAGE.stimme}|${ANSAGE.tempo}|K${ANSAGE.pausen.komma}S
 // "eins links" (Rückmeldung 15.12.2026). Angezeigt bleibt die Ziffer. Der Schlüssel hängt an der
 // gesprochenen Form, so werden betroffene Sätze nach einer Änderung neu erzeugt.
 function sprechText(text) {
-  return String(text).replace(/(^|[\s,:])1 (rechts|links)\b/g, (m, vor, art, pos) => `${vor}${pos === 0 && !vor ? 'Eine' : 'eine'} ${art}`)
+  return String(text).replace(/(^|[\s,:])1 (rechts|links|vor|hinter)\b/g, (m, vor, art, pos) => `${vor}${pos === 0 && !vor ? 'Eine' : 'eine'} ${art}`)
     .replace(/(\. |^)eine /g, (m, vor) => vor + 'Eine ');
 }
 // Schlüssel einer Tonaufnahme: Stimme, Tempo, Pausen und gesprochener Text. Ändert sich eines davon,
@@ -1842,7 +2065,7 @@ function smKontext() {
   const r = route();
   if (r.seite !== 'stricken') return null;
   const p = S.projekte[r.pid], t = p && p.teile[r.tid];
-  if (!t || !t.muster) return null;
+  if (!t || !hatSchrift(t)) return null;
   const nr = r.s === 's2' ? 2 : 1;
   if (nr > t.anzahl) return null;
   const pl = strickPlan(t);
@@ -1897,7 +2120,7 @@ function sitzungAktiv(k) {
     z = SM.sz = {
       id: neueId(), key, pl: k.pl.key, letzte: now, basis: { ...SM.stat }, geaendert: false, kumVon: maschenBis(k.pl, k.P.r, m),
       d: {
-        art: 'modus', pid: k.pid, tid: k.tid, s: k.s, projekt: k.p.name, teil: teilName(k.t, k.nr), rund: k.t.art === 'rund', muster: k.t.muster, x: k.t.x,
+        art: 'modus', pid: k.pid, tid: k.tid, s: k.s, projekt: k.p.name, teil: teilName(k.t, k.nr), rund: k.t.art === 'rund', muster: k.pl.sch.id, x: k.t.x,
         beginn: now, ende: now, von: { r: k.P.r, m }, bis: { r: k.P.r, m }, reihen: 0, maschen: 0, schritte: 0,
         tempo: { m: 0, sek: 0 }, abschnitte: {}, befehle: { stimme: 0, tipp: 0, taste: 0 }, nichtErkannt: 0, ignoriert: 0, geraet: geraetArt()
       }
@@ -1962,7 +2185,7 @@ function sitzungManuell(pid, tid, s, alt, neu) {
   z.d.ende = now;
   z.d.bis = { r: neu.reihe, m: neu.masche };
   z.d.reihen = neu.reihe - z.d.von.r;
-  if (t.muster && MUSTER[t.muster]) {
+  if (musterSicher(t)) {
     const pl = strickPlan(t);
     z.d.maschen = maschenBis(pl, neu.reihe, neu.masche) - maschenBis(pl, z.d.von.r, z.d.von.m);
   }
@@ -2015,11 +2238,12 @@ function smBefehl(cmd, quelle) {
   }
   if (cmd.typ === 'wo') return sage(woSaetze(k, letzter));
   if (cmd.typ === 'gehe') {
-    if (!(cmd.n >= 1 && cmd.n <= pl.R)) return sage([nichtDa(pl)]);
+    const r = cmd.intern ? cmd.n : reiheMitNr(pl.sch.m, cmd.n, P.r);
+    if (!(r >= 1 && r <= pl.R)) return sage([nichtDa(pl)]);
     SM.letzter = null;
     SM.messung = null;
-    smPosSetzen(k, { r: cmd.n, k: 0 });
-    return sage([kopfSatz(pl, cmd.n), 'Sag Weiter.']);
+    smPosSetzen(k, { r, k: 0 });
+    return sage([kopfSatz(pl, r), 'Sag Weiter.']);
   }
   if (cmd.typ === 'pause') { SM.pause = true; SM.messung = null; return sage(['Pause. Sag Start, um weiterzumachen.']); }
 }
@@ -2045,11 +2269,18 @@ function symHtml(z) {
     const [x1, x2] = Z.sym === 'zopf-r' ? [4, 56] : [56, 4];
     return `<svg viewBox="0 0 60 10" preserveAspectRatio="none" aria-hidden="true"><line x1="${x1}" y1="2" x2="${x2}" y2="8" stroke="currentColor" stroke-width="1" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/><line x1="${x1}" y1="8" x2="${x2}" y2="2" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>`;
   }
+  if (Z.sym === 'zopf-h' || Z.sym === 'zopf-v') {
+    // hinter: dicke Linie "/" (die zuerst gestrickten Maschen liegen vorne), vor: "\"; Punkte = links, vor dem Kreuzen
+    const B = Z.b * 10, [x1, x2] = Z.sym === 'zopf-h' ? [2, B - 2] : [B - 2, 2];
+    const punkte = Z.vorher.map((a, i) => (a === 'li' ? `<ellipse cx="${i * 10 + 5}" cy="5" rx="1.7" ry="2.2" fill="currentColor"/>` : '')).join('');
+    return `<svg viewBox="0 0 ${B} 10" preserveAspectRatio="none" aria-hidden="true"><line x1="${x1}" y1="1.5" x2="${x2}" y2="8.5" stroke="currentColor" stroke-width="1" stroke-dasharray="3 2" vector-effect="non-scaling-stroke"/><line x1="${x1}" y1="8.5" x2="${x2}" y2="1.5" stroke="currentColor" stroke-width="2.5" vector-effect="non-scaling-stroke"/>${punkte}</svg>`;
+  }
   return esc(Z.sym);
 }
 function posText(k, aktiv) {
   const { pl, P } = k;
-  const seite = r => (pl.art === 'rund' ? `Runde ${r}` : `Reihe ${r} · ${r % 2 ? 'Hinreihe' : 'Rückreihe'}`);
+  // Der Abschnitt steht schon daneben (htmlSteuerung), hier nur die Nummer wie in der Anleitung
+  const seite = r => `${reiheOderRunde(pl)} ${nrVon(pl, r)}` + (pl.art === 'rund' ? '' : ` · ${r % 2 ? 'Hinreihe' : 'Rückreihe'}`);
   if (aktiv) {
     const rm = pl.reihen[aktiv.r], a = rm.vor[aktiv.a] + 1, b = rm.vor[aktiv.e];
     return `${seite(aktiv.r)} · Masche ${a === b ? a : `${a}–${b}`} von ${rm.total}`;
@@ -2107,30 +2338,39 @@ function htmlSchrift(k, aktiv) {
   // wie die Masche von vorne aussieht) oder "wie gestrickt" (in Rückreihen zeigt das Kästchen, was zu tun ist).
   const flach = pl.art !== 'rund', gestrickt = flach && S.nutzer.einstellungen.rueckreihen === 'gestrickt';
   const zeichenIn = (r, z) => (gestrickt && r % 2 === 0 ? ZEICHEN[z].rr : z);
+  // Breite Strickschriften (echte Anleitungen, seit s9): feste Kästchengrösse, waagrecht scrollbar, die
+  // Reihennummern bleiben am Rand stehen. Lange Strickschriften zeigen nur die Reihen um die aktuelle.
+  const weit = B > 30, FENSTER = 24;
+  const lo = pl.R > 30 ? Math.max(1, Math.min(zeigeR - 5, pl.R - FENSTER + 1)) : 1, hi = pl.R > 30 ? Math.min(pl.R, lo + FENSTER - 1) : pl.R;
+  const ziel = aktiv ? aktiv.a : grenze; // Kästchen, zu dem gescrollt wird: der angesagte oder der nächste Schritt
+  const zielC = rm.e[ziel] ? rm.e[ziel].c : null;
   let h = `<section class="card"><h2>${esc(sch.m.name)}</h2>`;
   if (flach) h += `${seg('rrAnsicht', [['gestrickt', 'Wie gestrickt'], ['vorne', 'Von vorne']], gestrickt ? 'gestrickt' : 'vorne')}
     <p class="hint">${gestrickt ? 'Rückreihen zeigen, was du strickst: Ein Punkt heisst links stricken, auch in Rückreihen.' : 'Wie in der Anleitung: Jedes Kästchen zeigt, wie die Masche von vorne aussieht. In Rückreihen strickst du darum das Gegenteil, die Ansage sagt es dir.'}</p>`;
-  h += `<div class="chart" style="--b:${B}">`;
-  for (let r = pl.R; r >= 1; r--) {
-    const z = sch.zeilen[r];
+  if (lo > 1 || hi < pl.R) h += `<p class="hint">Gezeigt: ${esc(reiheText(pl, lo))} bis ${esc(reiheText(pl, hi))}, die Reihen um die aktuelle herum.</p>`;
+  h += `<div class="chartwrap"><div class="chart${weit ? ' weit' : ''}" style="--b:${B}">`;
+  for (let r = hi; r >= lo; r--) {
+    const z = sch.zeilen[r], nr = nrVon(pl, r);
     const akt = r === zeigeR ? ' akt' : '', ber = z.berechnet ? ' ber' : '';
     const links = pl.art !== 'rund' && r % 2 === 0;
-    const nrBtn = `<button class="rn${akt}${ber}" data-act="sm-gehe" data-r="${r}" aria-label="Zu ${W} ${r} springen">${r}</button>`;
-    const leer = `<span class="rn${akt}" aria-hidden="true"></span>`;
+    const nrBtn = `<button class="rn ${links ? 'rnl' : 'rnr'}${akt}${ber}" data-act="sm-gehe" data-r="${r}" aria-label="Zu ${esc(reiheText(pl, r))} springen">${nr}</button>`;
+    const leer = `<span class="rn ${links ? 'rnr' : 'rnl'}${akt}" aria-hidden="true"></span>`;
     h += links ? nrBtn : leer;
     for (const f of z.felder) {
       const zz = zeichenIn(r, f.z), Z = ZEICHEN[zz];
-      h += `<span class="zl${akt}${ber}${Z.leer ? ' leer' : ''}${f.b > 1 ? ' breit' : ''}${r === zeigeR ? mark[f.c] || '' : ''}"${f.b > 1 ? ` style="grid-column:span ${f.b}"` : ''}>${symHtml(zz)}</span>`;
+      h += `<span class="zl${akt}${ber}${Z.leer ? ' leer' : ''}${f.b > 1 ? ' breit' : ''}${r === zeigeR ? mark[f.c] || '' : ''}${r === zeigeR && f.c === zielC ? ' ziel' : ''}"${f.b > 1 ? ` style="grid-column:span ${f.b}"` : ''}>${symHtml(zz)}</span>`;
     }
     h += links ? leer : nrBtn;
   }
-  h += '</div>';
+  h += '</div></div>';
   const benutzt = new Set();
   for (let r = 1; r <= pl.R; r++) for (const f of sch.zeilen[r].felder) benutzt.add(zeichenIn(r, f.z));
   const erkl = z => (gestrickt ? ZEICHEN[z].kurz || ZEICHEN[z].erkl : ZEICHEN[z].erkl);
-  h += '<div class="legende">' + [...benutzt].map(z => `<span class="sy${ZEICHEN[z].b > 1 ? ' breit' : ''}">${symHtml(z)}</span><span>${esc(erkl(z))}</span>`).join('') + '</div>';
+  const syBreite = z => (ZEICHEN[z].b > 1 && ZEICHEN[z].sym.startsWith('zopf-') && ZEICHEN[z].vorher ? ` style="width:${ZEICHEN[z].b * 14}px"` : '');
+  h += '<div class="legende">' + [...benutzt].map(z => `<span class="sy${ZEICHEN[z].b > 1 ? ' breit' : ''}"${syBreite(z)}>${symHtml(z)}</span><span>${esc(erkl(z))}</span>`).join('') + '</div>';
+  if (weit && [...benutzt].some(z => ZEICHEN[z].vorher)) h += `<p class="hint">Zöpfe: Die dicke Linie liegt vorne. Punkte zeigen wie in der Anleitung, wo vor dem Kreuzen links gestrickt wird.</p>`;
   const ab = sch.m.abschnitte || [];
-  if (ab.length) h += `<p class="hint">${ab.map((a, i) => `${W} ${a.ab}–${ab[i + 1] ? ab[i + 1].ab - 1 : pl.R}: ${esc(a.name)}${a.nadel ? ', Nadel ' + esc(a.nadel) : ''}`).join(' · ')}</p>`;
+  if (ab.length) h += `<p class="hint">${ab.map((a, i) => `${W} ${nrVon(pl, a.ab)}–${nrVon(pl, ab[i + 1] ? ab[i + 1].ab - 1 : pl.R)}: ${esc(a.name)}${a.nadel ? ', Nadel ' + esc(a.nadel) : ''}`).join(' · ')}</p>`;
   if (sch.m.nurHinreihen) h += `<p class="hint">Gezeichnet sind nur die ${pl.art === 'rund' ? 'ungeraden Runden' : 'Hinreihen'}. Die übrigen (graue Nummern) berechnet die App: Maschen stricken, wie sie erscheinen.</p>`;
   h += `<p class="hint">Gelesen wird von unten nach oben, ${pl.art === 'rund' ? 'jede Runde von rechts nach links' : 'Hinreihen von rechts nach links, Rückreihen von links nach rechts'}. Tippe auf eine Nummer, um dorthin zu springen.</p></section>`;
   return h;
@@ -2159,6 +2399,8 @@ function htmlStricken() {
   return `<main>${h}</main>`;
 }
 function bindStricken() {
+  const w = $('.chartwrap'), z = w && $('.zl.ziel', w);
+  if (z && w.scrollWidth > w.clientWidth) w.scrollLeft = z.offsetLeft + z.offsetWidth / 2 - w.clientWidth / 2;
   const d = $('#sm-prot');
   if (d) d.addEventListener('toggle', () => {
     SM.protOffen = d.open;
@@ -2200,6 +2442,7 @@ document.addEventListener('click', e => {
   else if (act === 'projekt-bearbeiten' && S.projekte[pid]) dlgProjekt(pid);
   else if (act === 'teil-neu' && S.projekte[pid]) dlgTeil(pid, null);
   else if (act === 'teil-bearbeiten' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgTeil(pid, tid);
+  else if (act === 'schrift-einfuegen' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgSchrift(pid, tid);
   else if (act === 'position' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgPosition(pid, tid, s);
   else if (act === 'abmelden') abmelden();
   else if (act === 'lokal-uebernehmen') lokalUebernehmen();
@@ -2215,7 +2458,8 @@ document.addEventListener('click', e => {
   }
   else if (act === 'sm-gehe') {
     const r = Number(el.dataset.r), k = smKontext(), W = k ? reiheOderRunde(k.pl) : 'Reihe';
-    if (confirm(`Zu ${W} ${r} springen? Die Position wird auf den Anfang dieser ${W} gesetzt.`)) smBefehl({ typ: 'gehe', n: r, label: `Gehe zu ${W} ${r}` }, 'tipp');
+    const name = k ? reiheText(k.pl, r) : `${W} ${r}`;
+    if (confirm(`Zu ${name} springen? Die Position wird auf den Anfang dieser ${W} gesetzt.`)) smBefehl({ typ: 'gehe', n: r, intern: true, label: `Gehe zu ${name}` }, 'tipp');
   }
   else if (act === 'sm-vorbereiten') { const k = smKontext(); if (k && k.fehlend) ansagenErzeugen(k.fehlend); }
   else if (act === 'sm-abbrechen') { prepAbbruch = true; PREP.info = 'Wird abgebrochen …'; render(); }
@@ -2247,7 +2491,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Nur für lokale Tests mit nachgebautem Abgleich: Innereien zum Prüfen freigeben.
-if (window.__strickSyncMock) window.__strickTest = { ANSAGE, strickPlan, alleSaetze, schrittSaetze, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, SM, PREP, S };
+if (window.__strickSyncMock) window.__strickTest = { ANSAGE, strickPlan, alleSaetze, schrittSaetze, kopfSatz, rumpfSatz, nrVon, reiheMitNr, leseSchrift, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, SM, PREP, S };
 
 checkUpdate();
 start();
