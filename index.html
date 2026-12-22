@@ -239,6 +239,29 @@
   .edkopf .ezn, .edkopf .ern { height: 18px; }
   .edabs { font-size: 12px; color: var(--accent); font-weight: 650; padding: 3px 0 5px; }
   .edabs span { position: sticky; left: 40px; display: inline-block; max-width: min(560px, calc(100vw - 130px)); }
+  .edfoto { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: #888; }
+  .edfoto img { position: absolute; max-width: none; }
+  .edfoto i { position: absolute; border: 2px solid #e00000; border-radius: 3px; box-shadow: 0 0 0 1px rgba(255,255,255,.7); }
+  #fo section[hidden] { display: none; }
+  #fo-ueber { display: block; margin: 0 auto; border-radius: 8px; box-shadow: 0 0 0 1px var(--border); cursor: crosshair; }
+  .folupen { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; max-width: 460px; width: 100%; margin: 0 auto; }
+  .folupen figure { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+  .folupen canvas { display: block; border-radius: 10px; box-shadow: 0 0 0 1px var(--border); touch-action: none; cursor: grab; }
+  .folupen canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .folupen figcaption { font-size: 13px; color: var(--muted); text-align: center; }
+  .fowrap { max-height: min(62vh, 760px); }
+  .fowrap canvas { display: block; margin: 0 auto; }
+  .fomass { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .fozahl { min-width: 74px; text-align: center; font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; align-self: center; }
+  .foangaben { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-top: 10px; }
+  .foki { display: flex; flex-direction: column; gap: 12px; }
+  .foki ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 12px; }
+  .folegende { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+  .folegende span { display: inline-flex; align-items: center; gap: 6px; }
+  .folegende i { width: 18px; height: 4px; border-radius: 2px; }
+  .folegende i.rund { width: 9px; height: 9px; border-radius: 50%; }
+  .fozoepfe { margin: 10px 0; }
+  .fozoepfe .pal { cursor: default; }
   .palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
   .pal { appearance: none; -webkit-appearance: none; border: 1px solid var(--border); background: var(--bg); color: inherit; font: inherit; font-size: 13px; line-height: 1.2; text-align: left;
     border-radius: 10px; min-height: 48px; padding: 6px 8px; display: flex; align-items: center; gap: 8px; cursor: pointer; touch-action: manipulation; }
@@ -286,7 +309,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's17';
+const VERSION = 's18';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -1180,6 +1203,7 @@ function route() {
   const [a, b, c, d] = location.hash.replace(/^#\/?/, '').split('/');
   if (a === 's' && b && c && (d === 's1' || d === 's2')) return { seite: 'stricken', pid: decodeURIComponent(b), tid: decodeURIComponent(c), s: d };
   if (a === 'e' && b && c) return { seite: 'editor', pid: decodeURIComponent(b), tid: decodeURIComponent(c) };
+  if (a === 'f' && b && c) return { seite: 'foto', pid: decodeURIComponent(b), tid: decodeURIComponent(c) };
   if (a === 'p' && b) return { seite: 'projekt', pid: decodeURIComponent(b) };
   if (a === 'einstellungen') return { seite: 'einstellungen' };
   return { seite: 'start' };
@@ -1269,7 +1293,8 @@ function htmlProjekt(pid) {
     h += `<div class="meta"><span>Ansage: ${t.x} M</span>${hatSchrift(t) ? `<span>${q ? esc(q.m.name) : 'Strickschrift fehlerhaft'}</span>` : ''}${t.nadeln ? `<span>Nadeln: ${esc(t.nadeln)}</span>` : ''}
       <button class="linkbtn" data-act="schrift-einfuegen" data-pid="${esc(pid)}" data-tid="${esc(tid)}">Strickschrift einfügen</button>
       ${hatSchrift(t) ? `<a class="linkbtn" href="#/e/${encodeURIComponent(pid)}/${encodeURIComponent(tid)}">Raster bearbeiten${LS.get(K_ENTWURF + `${pid}/${tid}`) ? ' (Entwurf offen)' : ''}</a>`
-        : `<button class="linkbtn" data-act="schrift-neu" data-pid="${esc(pid)}" data-tid="${esc(tid)}">Strickschrift zeichnen${LS.get(K_ENTWURF + `${pid}/${tid}`) ? ' (Entwurf offen)' : ''}</button>`}
+        : `<button class="linkbtn" data-act="schrift-neu" data-pid="${esc(pid)}" data-tid="${esc(tid)}">Strickschrift zeichnen${LS.get(K_ENTWURF + `${pid}/${tid}`) ? ' (Entwurf offen)' : ''}</button>
+        <a class="linkbtn" href="#/f/${encodeURIComponent(pid)}/${encodeURIComponent(tid)}">Aus Foto oder PDF lesen</a>`}
       <button class="linkbtn" data-act="teil-bearbeiten" data-pid="${esc(pid)}" data-tid="${esc(tid)}">Bearbeiten</button></div></article>`;
   }
   h += `<button class="tile add part" data-act="teil-neu" data-pid="${esc(pid)}"><span>+</span>Teil hinzufügen</button></section>`;
@@ -1361,8 +1386,10 @@ function render() {
   if (SM.key && SM.key !== smKey) smBeenden();
   const edTeilDa = r.seite === 'editor' && S.modus !== 'anmelden' && S.projekte[r.pid] && S.projekte[r.pid].teile[r.tid];
   if (!edTeilDa) ED.key = null;
+  const foTeilDa = r.seite === 'foto' && S.modus !== 'anmelden' && S.projekte[r.pid] && S.projekte[r.pid].teile[r.tid];
+  if (FO.key && r.seite !== 'foto' && r.seite !== 'editor') foLeeren(); // grosse Bilder nicht im Speicher behalten
   renderIdeeBtn();
-  if (S.modus === 'anmelden') { app.innerHTML = htmlAnmelden(); bindAnmelden(); return; }
+  if (S.modus === 'anmelden') { foLeeren(); app.innerHTML = htmlAnmelden(); bindAnmelden(); return; }
   if (smKey) { SM.key = smKey; app.innerHTML = htmlStricken(); bindStricken(); }
   else if (edTeilDa) {
     // Ein Abgleich von einem anderen Gerät darf die offene Bearbeitung nicht neu aufbauen
@@ -1373,10 +1400,17 @@ function render() {
     ED.key = null;
     app.innerHTML = `<main>${kopf('Raster', '#/p/' + encodeURIComponent(r.pid))}<div class="notice err">${esc(fehler)}</div></main>`;
   }
+  else if (foTeilDa) {
+    if (hatSchrift(foTeilDa)) { app.innerHTML = `<main>${kopf('Einlesen', '#/p/' + encodeURIComponent(r.pid))}<div class="notice">Dieses Teil hat schon eine Strickschrift. Entferne sie zuerst oder leg für die neue ein eigenes Teil an.</div></main>`; return; }
+    if (FO.key === `${r.pid}/${r.tid}` && $('#fo')) { renderStatus(); return; } // ein Abgleich darf die Seite nicht neu aufbauen
+    foOeffnen(r.pid, r.tid);
+    app.innerHTML = htmlFoto(foTeilDa);
+    foZeigen();
+  }
   else if (r.seite === 'einstellungen') { app.innerHTML = htmlEinstellungen(); bindEinstellungen(); }
   else if (r.seite === 'projekt' && S.projekte[r.pid]) app.innerHTML = htmlProjekt(r.pid);
-  else if ((r.seite === 'projekt' || r.seite === 'editor') && S.modus === 'start') app.innerHTML = `<main>${kopf('Strick-Assistent', '#/')}<p class="empty">Lädt …</p></main>`;
-  else if (r.seite === 'projekt' || r.seite === 'editor') app.innerHTML = `<main>${kopf('Nicht gefunden', '#/')}<p class="empty">${r.seite === 'editor' && S.projekte[r.pid] ? 'Dieses Teil' : 'Dieses Projekt'} gibt es nicht mehr.</p></main>`;
+  else if (['projekt', 'editor', 'foto'].includes(r.seite) && S.modus === 'start') app.innerHTML = `<main>${kopf('Strick-Assistent', '#/')}<p class="empty">Lädt …</p></main>`;
+  else if (['projekt', 'editor', 'foto'].includes(r.seite)) app.innerHTML = `<main>${kopf('Nicht gefunden', '#/')}<p class="empty">${r.seite !== 'projekt' && S.projekte[r.pid] ? 'Dieses Teil' : 'Dieses Projekt'} gibt es nicht mehr.</p></main>`;
   else app.innerHTML = htmlStart();
 }
 
@@ -1422,7 +1456,8 @@ async function abmelden() {
   if (!confirm('Abmelden? Auf diesem Gerät erscheinen deine Projekte erst nach der nächsten Anmeldung wieder.' + (entwuerfe.length ? ' Nicht gespeicherte Änderungen aus dem Raster-Editor gehen verloren.' : ''))) return;
   const uid = S.user && S.user.uid;
   if (uid) { LS.del(kCache(uid)); LS.del(kNutzer(uid)); }
-  entwuerfe.forEach(LS.del);
+  entwuerfe.concat(Object.keys(localStorage).filter(k => k.startsWith(K_FOTO))).forEach(LS.del);
+  FO_STREIFEN.clear();
   LS.del(K_LETZTER);
   try { await sync.signOut(); } catch (e) { melde('Abmelden hat nicht geklappt.', 'err'); }
 }
@@ -1799,7 +1834,7 @@ function schriftPruefen(t, text) { // wirft einen Fehler, wenn die App die Stric
   });
   strickPlan({ ...t, schrift: text }); // findet auch, was erst beim Ansagen stört (Abketten, offene Maschen, leere Reihen)
   const gez = sch.zeilen.filter(z => z && !z.berechnet).length;
-  return { m, gez, pr: pruefeSchrift(sch, edModell(text).geprueft) };
+  return { m, gez, pr: pruefeSchrift(sch, ...(M => [M.geprueft, M.unsicher])(edModell(text))) };
 }
 function dlgSchrift(pid, tid) {
   const t = S.projekte[pid].teile[tid];
@@ -2754,9 +2789,9 @@ document.addEventListener('keydown', e => {
 // der Text, den leseSchrift liest: Was der Editor zeigt, ist also immer genau das, was später gespeichert und gestrickt wird.
 // Kommentare bleiben bei ihrer Reihe. "# geprüft: 29/5" merkt sich vom Nutzer bestätigte Auffälligkeiten (Reihe/Kästchen von
 // links, 0 = ganze Reihe), als Kommentar, damit auch ältere Fassungen der App die Strickschrift lesen können.
-const K_ENTWURF = 'strick-entwurf:', ED_FENSTER = 110, ED_GROESSEN = [16, 20, 26, 34];
+const K_ENTWURF = 'strick-entwurf:', K_FOTO = 'strick-foto:', FO_STREIFEN = new Map(), ED_FENSTER = 110, ED_GROESSEN = [16, 20, 26, 34];
 const ED = { key: null };
-const GEPRUEFT = /^#\s*geprüft:\s*(.*)$/i;
+const GEPRUEFT = /^#\s*(geprüft|unsicher):\s*(.*)$/i; // unsicher = beim Einlesen aus Foto oder PDF nicht eindeutig
 const edEntpacken = spec => spec.trim().split(/\s+/).flatMap(tok => { const [k, n] = tok.split('*'); return Array(n === undefined ? 1 : Number(n)).fill(k); });
 function edPacken(zs) {
   const out = [];
@@ -2772,11 +2807,11 @@ const nachZahl = (a, b) => a - b;
 function edModell(text) {
   const m = leseSchrift(text);
   const M = { name: m.name, breite: m.breite, fest: /^\s*reihen\s*:/im.test(text), reihen: m.reihen, nurHinreihen: m.nurHinreihen,
-    abschnitte: m.abschnitte, hinweise: m.hinweise, geprueft: new Set(), kopf: [], fuss: [], komm: {}, zeilen: {} };
+    abschnitte: m.abschnitte, hinweise: m.hinweise, geprueft: new Set(), unsicher: new Set(), kopf: [], fuss: [], komm: {}, zeilen: {} };
   let offen = [];
   for (const roh of String(text).split(/\r?\n/)) {
     const z = roh.trim(), g = GEPRUEFT.exec(z), x = /^(?:reihe\s+)?(\d+)\s*:/i.exec(z);
-    if (g) g[1].split(/\s+/).forEach(p => { if (/^\d+\/\d+$/.test(p)) M.geprueft.add(p); });
+    if (g) g[2].split(/\s+/).forEach(p => { if (/^\d+\/\d+$/.test(p)) M[g[1].toLowerCase() === 'unsicher' ? 'unsicher' : 'geprueft'].add(p); });
     else if (z.startsWith('#')) offen.push(z);
     else if (x) { if (offen.length) M.komm[Number(x[1])] = offen; offen = []; }
     else if (z) { M.kopf.push(...offen); offen = []; }
@@ -2791,11 +2826,11 @@ function edText(M) {
   if (M.nurHinreihen) out.push('Nur Hinreihen');
   for (const a of M.abschnitte) out.push(`Abschnitt ${a.ab}: ${a.name}${a.nr ? ` | Reihe ${a.nr}` : ''}${a.nadel ? ` | Nadel ${a.nadel}` : ''}`);
   for (const r of nummern(M.hinweise)) out.push(`Hinweis ${r}: ${M.hinweise[r]}`);
-  if (M.geprueft.size) out.push('# geprüft: ' + [...M.geprueft].sort((a, b) => parseInt(a) - parseInt(b) || a.split('/')[1] - b.split('/')[1]).join(' '));
+  for (const [name, set] of [['geprüft', M.geprueft], ['unsicher', M.unsicher]]) if (set.size) out.push(`# ${name}: ` + [...set].sort((a, b) => parseInt(a) - parseInt(b) || a.split('/')[1] - b.split('/')[1]).join(' '));
   for (const r of nummern(M.zeilen)) out.push(...(M.komm[r] || []), `${r}: ${edPacken(M.zeilen[r])}`);
   return [...out, ...M.fuss].join('\n');
 }
-const musterText = m => edText({ hinweise: {}, abschnitte: [], ...m, fest: true, geprueft: new Set(), kopf: [], fuss: [], komm: {},
+const musterText = m => edText({ hinweise: {}, abschnitte: [], ...m, fest: true, geprueft: new Set(), unsicher: new Set(), kopf: [], fuss: [], komm: {},
   zeilen: Object.fromEntries(Object.entries(m.zeilen).map(([r, spec]) => [r, edEntpacken(spec)])) });
 
 // Prüfung mit Strick-Logik. Gezeichnete Reihen werden mit dem verglichen, was nach der Reihe davor auf der Nadel liegt:
@@ -2806,7 +2841,7 @@ const musterText = m => edText({ hinweise: {}, abschnitte: [], ...m, fest: true,
 //   Art:    ausserhalb von Zöpfen liegt über einer rechten Masche meist wieder eine rechte (nicht am Beginn eines Abschnitts).
 //           Wechselt ein Muster ständig (Perlmuster), wäre fast alles auffällig, dann bleibt dieser Teil weg.
 // Auffällig heisst nicht falsch: Der Nutzer entscheidet und kann eine Stelle als richtig bestätigen.
-function pruefeSchrift(sch, geprueft = new Set()) {
+function pruefeSchrift(sch, geprueft = new Set(), unsicher = new Set()) {
   const m = sch.m, starts = new Set((m.abschnitte || []).map(a => a.ab)), liste = [], arten = [];
   const wort = a => (a === 're' ? 'rechte' : 'linke');
   const art = z => ({ re: 're', rv: 're', ab: 're', _re: 're', li: 'li', lv: 'li', abl: 'li', _li: 'li' })[z] || null;
@@ -2841,7 +2876,9 @@ function pruefeSchrift(sch, geprueft = new Set()) {
     }
   }
   const wechselhaft = arten.length > Math.max(12, verglichen * 0.12);
-  const alle = (wechselhaft ? liste : liste.concat(arten)).filter(x => !geprueft.has(`${x.r}/${x.c}`)).sort((a, b) => a.r - b.r || (a.c && b.c ? b.c - a.c : a.c - b.c));
+  const logik = wechselhaft ? liste : liste.concat(arten), schon = new Set(logik.map(x => `${x.r}/${x.c}`));
+  const offen = [...unsicher].filter(p => !schon.has(p)).map(p => { const [r, c] = p.split('/').map(Number); return { r, c, text: 'Beim Einlesen war diese Stelle unsicher oder du hast sie als falsch markiert. Vergleiche sie mit der Anleitung.' }; }).filter(x => x.r <= m.reihen);
+  const alle = logik.concat(offen).filter(x => !geprueft.has(`${x.r}/${x.c}`)).sort((a, b) => a.r - b.r || (a.c && b.c ? b.c - a.c : a.c - b.c));
   return { liste: alle, wechselhaft, gezeichnet, zoepfe, min: max ? min : 0, max };
 }
 const pruefText = pr => (pr.liste.length ? `${pr.liste.length === 1 ? '1 auffällige Stelle' : `${pr.liste.length} auffällige Stellen`}` : 'Keine Auffälligkeiten');
@@ -2858,6 +2895,9 @@ function edOeffnen(pid, tid) {
   if (!M) { if (!original) return false; M = lade(original); }
   const altR = original ? schriftRechnen('ed', leseSchrift(original)).m.reihen : 0;
   const passt = !entwurf || entwurf.basis === textId(original); // sonst wurde die gespeicherte Fassung inzwischen geändert
+  if (ED.fotoUrl) URL.revokeObjectURL(ED.fotoUrl);
+  ED.foto = entwurf ? FO_STREIFEN.get(key) || LS.get(K_FOTO + key) : null;
+  ED.fotoUrl = ED.foto ? URL.createObjectURL(new Blob([Uint8Array.from(atob(ED.foto.url.split(',')[1]), x => x.charCodeAt(0))], { type: 'image/jpeg' })) : null;
   Object.assign(ED, { key, pid, tid, M, basis: t.schrift || '', original, altR, herkGut: passt && !!original, entwurf: entwurf && original ? { zeit: entwurf.zeit, passt } : null,
     herk: entwurf && Array.isArray(entwurf.herk) ? entwurf.herk : Array.from({ length: altR + 1 }, (_, i) => i),
     start: original ? edText(edModell(original)) : '', sel: null, undo: [], redo: [], pinsel: false, pinselZ: null, rueck: false, fen: null, extra: new Set(), auf: {}, html: new Map(), k: null });
@@ -2869,7 +2909,7 @@ function edRechnen() {
   ED.fehler = '';
   ED.pl = null;
   try { ED.pl = planRechnen('ed', ED.sch, edTeil()); } catch (e) { ED.fehler = e.message; }
-  ED.pr = pruefeSchrift(ED.sch, ED.M.geprueft);
+  ED.pr = pruefeSchrift(ED.sch, ED.M.geprueft, ED.M.unsicher);
   ED.flag = new Map(ED.pr.liste.map(x => [`${x.r}/${x.c}`, x]));
 }
 const edBild = () => ({ text: edText(ED.M), herk: ED.herk.slice(), sel: ED.sel && { ...ED.sel } });
@@ -2937,7 +2977,7 @@ function edSetze(r, c, z) {
   if (alt.z === z && alt.s === start) return;
   edAendern(M => {
     M.zeilen[r] = edErsetzt(M.zeilen[r], start, z);
-    for (let q = Math.min(start, alt.s); q < Math.max(start + Z.b, alt.s + alt.b); q++) M.geprueft.delete(`${r}/${q}`);
+    for (let q = Math.min(start, alt.s); q < Math.max(start + Z.b, alt.s + alt.b); q++) { M.geprueft.delete(`${r}/${q}`); M.unsicher.delete(`${r}/${q}`); }
     M.geprueft.delete(`${r}/0`);
     ED.sel = { r, c: Z.b > 1 ? start : c };
   });
@@ -2957,7 +2997,7 @@ function edZopf(wie) {
     let s = 1, i = 0;
     while (s < alt.s) s += zeichen(zs[i++]).b;
     [zs[i], zs[i + d]] = [zs[i + d], zs[i]];
-    M.geprueft.delete(`${r}/${alt.s}`); M.geprueft.delete(`${r}/${neben.s}`);
+    for (const q of [alt.s, neben.s]) { M.geprueft.delete(`${r}/${q}`); M.unsicher.delete(`${r}/${q}`); }
     ED.sel = { r, c: alt.s + d };
   });
 }
@@ -2968,7 +3008,7 @@ function edSchieben(M, ab, n, bleibt) {
   const R = ED.sch.m.reihen + n, um = r => (n > 0 ? (r >= ab ? r + n : r) : r < ab ? r : r < ab - n ? null : r + n);
   const neu = o => Object.fromEntries(Object.entries(o).map(([r, v]) => [um(Number(r)), v]).filter(([r]) => r !== null));
   M.zeilen = neu(M.zeilen); M.komm = neu(M.komm); M.hinweise = neu(M.hinweise);
-  M.geprueft = new Set([...M.geprueft].map(p => { const [r, c] = p.split('/'); return um(Number(r)) === null ? null : `${um(Number(r))}/${c}`; }).filter(Boolean));
+  for (const x of ['geprueft', 'unsicher']) M[x] = new Set([...M[x]].map(p => { const [r, c] = p.split('/'); return um(Number(r)) === null ? null : `${um(Number(r))}/${c}`; }).filter(Boolean));
   const belegt = new Set(M.abschnitte.map(a => um(a.ab)).filter(r => r !== null));
   M.abschnitte = M.abschnitte.map(a => ({ ...a, ab: bleibt && a.ab === ab ? ab : um(a.ab) ?? (belegt.has(ab) || ab > R ? null : ab) })).filter(a => a.ab !== null);
   if (n > 0) ED.herk.splice(ab, 0, ...Array(n).fill(null)); else ED.herk.splice(ab, -n);
@@ -3013,7 +3053,7 @@ function edSpalte(wie) {
       M.zeilen[r] = zs;
     }
     M.breite += wie === 'weg' ? -1 : 1;
-    M.geprueft = new Set([...M.geprueft].map(p => {
+    for (const x of ['geprueft', 'unsicher']) M[x] = new Set([...M[x]].map(p => {
       const [r, q] = p.split('/').map(Number);
       return q === 0 ? p : wie === 'weg' ? (q === c ? null : `${r}/${q > c ? q - 1 : q}`) : `${r}/${q >= neu ? q + 1 : q}`;
     }).filter(Boolean));
@@ -3041,14 +3081,15 @@ function edSpeichern() {
     verschoben = ' Dein Stand ist mitgewandert.';
   }
   if (!aendern(u)) return;
-  LS.del(K_ENTWURF + ED.key);
+  foLeeren();
+  LS.del(K_ENTWURF + ED.key); LS.del(K_FOTO + ED.key); FO_STREIFEN.delete(ED.key);
   Object.assign(ED, { basis: text, original: text, start: text, altR: ED.sch.m.reihen, herkGut: true, entwurf: null, undo: [], redo: [], herk: Array.from({ length: ED.sch.m.reihen + 1 }, (_, i) => i) });
   edZeigen();
   melde(`Strickschrift gespeichert.${verschoben}`);
 }
 function edVerwerfen() {
   if (edGeaendert() && !confirm('Alle Änderungen seit dem letzten Speichern verwerfen?')) return;
-  LS.del(K_ENTWURF + ED.key);
+  LS.del(K_ENTWURF + ED.key); LS.del(K_FOTO + ED.key); FO_STREIFEN.delete(ED.key);
   const pid = ED.pid;
   ED.key = null;
   if (ED.original && $('#ed')) { $('#app').innerHTML = ''; render(); } else location.hash = '#/p/' + encodeURIComponent(pid);
@@ -3117,6 +3158,13 @@ function edWerkzeugHtml() {
     ${ED.M.nurHinreihen ? `<button class="btn small${ED.rueck ? ' primary' : ''}" data-act="ed-rueck" aria-pressed="${ED.rueck}">${edFlach() ? 'Rückreihen' : 'Alle Runden'}</button>` : ''}
     ${ED.fen !== null ? `<button class="btn small" data-act="ed-fenster" data-d="-1"${ED.fen <= 0 ? ' disabled' : ''}>▲ höher</button><button class="btn small" data-act="ed-fenster" data-d="1"${ED.fen >= ED.fenMax ? ' disabled' : ''}>▼ tiefer</button><span class="hint">Gezeigt: ${esc(edName(R[R.length - 1]))} bis ${esc(edName(R[0]))}</span>` : ''}`;
 }
+// Der passende Ausschnitt aus dem eingelesenen Foto oder PDF, mit je einer Reihe darüber und darunter
+function edFotoHtml(r, t) {
+  const f = ED.foto, m = f && (ED.M.komm[r] || []).map(x => /^#\s*Foto:\s*(\d+)/i.exec(x)).find(Boolean), i = m && Number(m[1]), k = 30;
+  if (!i || i > f.z) return '';
+  const c = t ? t.s + t.b / 2 - .5 : f.n / 2 + .5, passt = t && ED.M.breite === f.n;
+  return `<div class="edfoto" style="height:${3 * k}px" role="img" aria-label="Ausschnitt aus dem Foto"><img src="${ED.fotoUrl}" alt="" style="width:${f.n * k}px;height:${f.z * k}px;top:${(1 - f.z + i) * k}px;left:calc(50% - ${(c - .5) * k}px)">${passt ? `<i style="width:${t.b * k}px;height:${k}px;top:${k}px;left:calc(50% - ${t.b * k / 2}px)"></i>` : ''}</div>`;
+}
 function edFeldHtml() {
   const s = ED.sel, m = ED.sch.m, W = edWort();
   const benutzt = new Set(ED.extra);
@@ -3138,7 +3186,7 @@ function edFeldHtml() {
   let h;
   if (s.c) {
     const t = edToken(s.r, s.c), Z = ZEICHEN[t.z], B = ED.M.breite, re = B - t.s - t.b + 2, bis = t.b > 1 ? ` bis ${re + t.b - 1}` : '';
-    h = `<h2>${esc(reihe)}</h2><p class="edwas"><span class="psy${Z.leer ? ' leer' : ''}"${Z.b > 1 ? ` style="width:${Z.b * 13}px"` : ''}>${symHtml(t.z)}</span><span>Kästchen ${re}${bis} von rechts: ${esc(Z.erkl)}</span></p>${flag(ED.flag.get(`${s.r}/${t.s}`) || ED.flag.get(`${s.r}/0`))}${selbst}`;
+    h = `<h2>${esc(reihe)}</h2><p class="edwas"><span class="psy${Z.leer ? ' leer' : ''}"${Z.b > 1 ? ` style="width:${Z.b * 13}px"` : ''}>${symHtml(t.z)}</span><span>Kästchen ${re}${bis} von rechts: ${esc(Z.erkl)}</span></p>${edFotoHtml(s.r, t)}${flag(ED.flag.get(`${s.r}/${t.s}`) || ED.flag.get(`${s.r}/0`))}${selbst}`;
     if (!z.berechnet) {
       if (t.b > 1) h += `<div class="edreihe"><button class="btn small" data-act="ed-zopf" data-wie="links">← Zopf</button><button class="btn small" data-act="ed-zopf" data-wie="rechts">Zopf →</button><button class="btn small" data-act="ed-zopf" data-wie="los">Zopf auflösen</button></div>`;
       h += auswahl(s.r);
@@ -3277,7 +3325,7 @@ function edKlick(act, d) {
   }
   else if (act === 'ed-zopfneu') dlgZopf();
   else if (!ED.sel) return;
-  else if (act === 'ed-richtig') { if (edAendern(M => { M.geprueft.add(d.p); }) && ED.pr.liste.length) edNaechste(); }
+  else if (act === 'ed-richtig') { if (edAendern(M => { M.geprueft.add(d.p); M.unsicher.delete(d.p); }) && ED.pr.liste.length) edNaechste(); }
   else if (act === 'ed-zopf') edZopf(d.wie);
   else if (act === 'ed-spalte') edSpalte(d.wie);
   else if (act === 'ed-reihe') { if (d.wie === 'weg') edReiheWeg(); else edReiheNeu(d.wie); }
@@ -3355,6 +3403,835 @@ document.addEventListener('keydown', e => {
   if (k === 'y' || e.shiftKey) edZurueck(ED.redo, ED.undo); else edZurueck(ED.undo, ED.redo);
 });
 
+// ---------- Foto einer Strickschrift lesen (seit s18): Bildverarbeitung ----------
+// Alles rechnet auf diesem Gerät, das Foto verlässt es nicht. Weg: vier Ecken → gerade Ansicht → Gitterlinien → jedes Kästchen.
+//   e = Ecken im Foto [oben links, oben rechts, unten rechts, unten links], g = Graubild { w, h, d }
+const FO_C = 24; // Bildpunkte pro Kästchen in der geraden Ansicht
+function foKoeff(dst, src) { // Projektion, die dst auf src abbildet
+  const A = [];
+  dst.forEach(([x, y], i) => { const [u, v] = src[i]; A.push([x, y, 1, 0, 0, 0, -u * x, -u * y, u], [0, 0, 0, x, y, 1, -v * x, -v * y, v]); });
+  for (let i = 0; i < 8; i++) {
+    let p = i;
+    for (let j = i + 1; j < 8; j++) if (Math.abs(A[j][i]) > Math.abs(A[p][i])) p = j;
+    [A[i], A[p]] = [A[p], A[i]];
+    if (Math.abs(A[i][i]) < 1e-12) return null;
+    for (let j = 0; j < 8; j++) if (j !== i) { const f = A[j][i] / A[i][i]; for (let k = i; k < 9; k++) A[j][k] -= f * A[i][k]; }
+  }
+  return A.map((z, i) => z[8] / z[i]);
+}
+const foAbb = (k, x, y) => { const q = k[6] * x + k[7] * y + 1; return [(k[0] * x + k[1] * y + k[2]) / q, (k[3] * x + k[4] * y + k[5]) / q]; };
+function foPunkt(g, x, y) {
+  x = Math.max(0, Math.min(g.w - 1.001, x)); y = Math.max(0, Math.min(g.h - 1.001, y));
+  const i = x | 0, j = y | 0, a = x - i, b = y - j, o = j * g.w + i, d = g.d;
+  return (d[o] * (1 - a) + d[o + 1] * a) * (1 - b) + (d[o + g.w] * (1 - a) + d[o + g.w + 1] * a) * b;
+}
+function foGerade(g, e, W, H, m = 0) { // m = Rand ringsum mitnehmen
+  const k = foKoeff([[0, 0], [W, 0], [W, H], [0, H]], e), w = W + 2 * m, h = H + 2 * m, d = new Float32Array(w * h);
+  for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o++) { const [u, v] = foAbb(k, x - m + .5, y - m + .5); d[o] = foPunkt(g, u - .5, v - .5); }
+  return { w, h, d, k };
+}
+function foMittel(a, r) { // gleitender Mittelwert in beide Richtungen, am Rand wiederholt
+  const { w, h } = a, t = new Float32Array(w * h), o = new Float32Array(w * h), n = 2 * r + 1;
+  for (let y = 0; y < h; y++) {
+    const z = y * w;
+    let s = a.d[z] * r;
+    for (let i = 0; i <= r; i++) s += a.d[z + Math.min(i, w - 1)];
+    for (let x = 0; x < w; x++) { t[z + x] = s / n; s += a.d[z + Math.min(w - 1, x + r + 1)] - a.d[z + Math.max(0, x - r)]; }
+  }
+  for (let x = 0; x < w; x++) {
+    let s = t[x] * r;
+    for (let i = 0; i <= r; i++) s += t[Math.min(i, h - 1) * w + x];
+    for (let y = 0; y < h; y++) { o[y * w + x] = s / n; s += t[Math.min(h - 1, y + r + 1) * w + x] - t[Math.max(0, y - r) * w + x]; }
+  }
+  return { w, h, d: o };
+}
+function foDunkel(a, r) { // wie dunkel gegenüber dem Papier ringsum (0 bis 1): rechnet Schatten und Papierfarbe heraus
+  const m = foMittel(a, r), b = { w: a.w, h: a.h, d: new Float32Array(a.d.length) };
+  for (let i = 0; i < a.d.length; i++) b.d[i] = Math.max(a.d[i], m.d[i]);
+  const hell = foMittel(b, r), o = new Float32Array(a.d.length);
+  for (let i = 0; i < o.length; i++) o[i] = Math.max(0, Math.min(1, 1 - a.d[i] / Math.max(hell.d[i], 1)));
+  return { w: a.w, h: a.h, d: o };
+}
+function foAnteil(werte, n, p) { // Perzentil; sortiert werte[0..n) an Ort
+  const s = werte.subarray(0, n).sort(), i = (n - 1) * p, a = i | 0;
+  return s[a] + (s[Math.min(n - 1, a + 1)] - s[a]) * (i - a);
+}
+const foMedian = l => { const s = [...l].sort((a, b) => a - b), n = s.length; return n ? (s[(n - 1) >> 1] + s[n >> 1]) / 2 : 0; };
+function foProfil(D, quer, a, b, p) { // für jede Spalte (quer: Zeile) das Perzentil der Dunkelheit im Streifen a..b
+  const n = quer ? D.h : D.w, o = new Float32Array(n), t = new Float32Array(b - a);
+  for (let i = 0; i < n; i++) {
+    if (quer) for (let j = a; j < b; j++) t[j - a] = D.d[i * D.w + j]; else for (let j = a; j < b; j++) t[j - a] = D.d[j * D.w + i];
+    o[i] = foAnteil(t, b - a, p);
+  }
+  return o;
+}
+// Anzahl Kästchen: Für jede mögliche Zahl k müssen die Linien dunkel sein und dazwischen darf keine sein (sonst wäre auch jede
+// dritte Linie ein gutes Raster). Gerechnet wird in Streifen, die je etwas verschoben sein dürfen: So stören schiefe Ecken und
+// gewölbtes Papier nicht. Ergebnis: k und je Streifen Anfang s0 und Abstand w.
+function foKamm(profile, m, L, von, bis, fein, breit) {
+  const st = fein ? [-.3, -.2, -.1, 0, .1, .2, .3] : [-.45, -.3, -.15, 0, .15, .3, .45];
+  let best = null;
+  for (let k = von; k <= bis; k++) {
+    const c = L / k, teile = [];
+    let summe = 0;
+    for (const p of profile) {
+      const n = p.length, dunkelste = (a, b) => { let x = 0; for (let j = Math.max(0, Math.ceil(a)); j <= Math.min(n - 1, b); j++) if (p[j] > x) x = p[j]; return Math.min(.35, x); };
+      let b = null;
+      for (const a of st) for (const z of st) {
+        const s0 = m + a * c, w = (L + (z - a) * c) / k, t = Math.max(1, .09 * w);
+        let li = 0, mi = 0;
+        for (let i = 0; i <= k; i++) li += dunkelste(s0 + i * w - t, s0 + i * w + t) * (i % k ? 1 : 2); // die Ränder zählen doppelt
+        for (let i = 0; i < k; i++) mi += dunkelste(s0 + (i + .3) * w, s0 + (i + .7) * w);
+        const s = li / (k + 3) - mi / k - .01 * (Math.abs(a) + Math.abs(z));
+        if (!b || s > b.s) b = { s, s0, w };
+      }
+      teile.push(b);
+      summe += b.s;
+    }
+    // Kästchen sind meist etwa quadratisch: Reihen halb so hoch wie breit entstehen sonst leicht aus den Strichen in den Kästchen
+    const s = summe / profile.length * (breit ? 1 - .3 * Math.min(2, Math.abs(Math.log2(c / breit))) : 1);
+    if (!best || s > best.s) best = { s, k, teile };
+  }
+  return best;
+}
+// Nachzählen von Linie zu Linie: Auf gewölbtem Papier sind die Abstände ungleich, dann liegt der Kamm oft um eins daneben.
+// Jeder Streifen zählt von links und von rechts, die häufigste Zahl gewinnt. Ergebnis: k und je Streifen die Linien (oder null).
+function foZaehlen(profile, m, L, k0, fest) {
+  const w0 = L / k0, laeufe = [], stimmen = new Map(fest ? [] : [[k0, .5]]);
+  profile.forEach((p0, q) => [p0, Float32Array.from(p0).reverse()].forEach((p, rueck) => {
+    const naechste = (x, r) => {
+      let b = .05, o = null;
+      for (let j = Math.max(0, Math.ceil(x - r)); j <= Math.min(p.length - 1, x + r); j++) { const v = p[j] * (1 - .6 * Math.abs(j - x) / r); if (v > b) { b = v; o = j; } }
+      return o;
+    };
+    const l = [naechste(m, .5 * w0) ?? m];
+    let w = w0, x = l[0], blind = 0;
+    while (x < m + L - .5 * w && l.length < 400) {
+      const y = naechste(x + w, .28 * w);
+      if (y === null) { x += w; blind++; } else { w = .75 * w + .25 * (y - x); x = y; }
+      l.push(x);
+    }
+    const k = l.length - 1;
+    if (blind > .25 * k) return;
+    stimmen.set(k, (stimmen.get(k) || 0) + 1);
+    laeufe.push({ q, k, l: rueck ? l.map(y => p.length - 1 - y).reverse() : l });
+  }));
+  const k = fest ? k0 : [...stimmen].sort((a, b) => b[1] - a[1])[0][0], gut = laeufe.filter(x => x.k === k);
+  // Läufe, die eine Spalte versetzt sind, erkennt man am Vergleich mit der Mehrheit
+  const mitte = Array.from({ length: k + 1 }, (_, i) => foMedian(gut.map(x => x.l[i]))), w = L / k;
+  const passt = gut.filter(x => foMedian(x.l.map((y, i) => Math.abs(y - mitte[i]))) < .5 * w);
+  return { k, linien: passt.length ? profile.map((_, q) => {
+    const eig = passt.filter(x => x.q === q), nah = eig.length ? eig : passt.filter(x => Math.abs(x.q - q) === Math.min(...passt.map(y => Math.abs(y.q - q))));
+    return mitte.map((_, i) => foMedian(nah.map(x => x.l[i])));
+  }) : null };
+}
+function foLinien(p, soll) { // jede Linie auf die dunkelste Stelle in der Nähe schieben
+  const k = soll.length - 1, W = (soll[k] - soll[0]) / k, v = [];
+  for (const s of soll) {
+    const l = Math.max(0, Math.ceil(s - .25 * W)), r = Math.min(p.length - 1, Math.floor(s + .25 * W));
+    let mx = 0, su = 0, sw = 0;
+    for (let j = l; j <= r; j++) mx = Math.max(mx, p[j]);
+    if (mx > .07) for (let j = l; j <= r; j++) if (p[j] > .7 * mx) { su += p[j]; sw += p[j] * j; }
+    v.push(su ? sw / su - s : NaN);
+  }
+  return soll.map((s, i) => { // Ausreisser und fehlende Linien richten sich nach den Nachbarn
+    const nah = [];
+    for (let d = 0; nah.length < 5 && d <= k; d++) for (const j of d ? [i - d, i + d] : [i]) if (j >= 0 && j <= k && !Number.isNaN(v[j])) nah.push(v[j]);
+    const md = foMedian(nah);
+    return s + (Math.abs(v[i] - md) < .1 * W ? v[i] : md);
+  });
+}
+function foSpur(D, quer, m, L, M, teile, p, von, bis, fein, breit) {
+  const mitte = [], profile = [];
+  for (let q = 0; q < teile; q++) {
+    const a = Math.round(m + q * M / teile), b = Math.round(m + (q + 1) * M / teile);
+    mitte.push((a + b) / 2);
+    profile.push(foProfil(D, quer, a, b, p));
+  }
+  let K = foKamm(profile, m, L, von, bis, fein, breit), Z = fein ? null : foZaehlen(profile, m, L, K.k, von === bis);
+  if (Z && Z.k !== K.k) K = foKamm(profile, m, L, Z.k, Z.k, fein);
+  const soll = i => (Z && Z.linien ? Z.linien[i] : Array.from({ length: K.k + 1 }, (_, j) => K.teile[i].s0 + j * K.teile[i].w));
+  return { k: K.k, s: K.s, mitte, pos: profile.map((q, i) => foLinien(q, soll(i))) };
+}
+const foStuetz = (sp, i, t) => { // Lage der Linie i (auch gebrochen) an der Stelle t
+  const { mitte: M, pos: P } = sp, a = Math.min(P[0].length - 2, Math.max(0, Math.floor(i))), f = i - a, w = z => P[z][a] + (P[z][a + 1] - P[z][a]) * f;
+  if (M.length < 2 || t <= M[0]) return w(0);
+  if (t >= M[M.length - 1]) return w(M.length - 1);
+  let j = 0;
+  while (M[j + 1] < t) j++;
+  return w(j) + (w(j + 1) - w(j)) * (t - M[j]) / (M[j + 1] - M[j]);
+};
+// Raster im Foto finden. fest = { n, z }, wenn die Zahl vorgegeben ist. Ergebnis: n Spalten, z Reihen, ort(u, v) = Punkt im Foto
+function foRaster(g, ecken, fest = {}) {
+  let e = ecken, R = null;
+  for (let lauf = 0; lauf < 2; lauf++) {
+    const lang = (a, b) => Math.hypot(e[a][0] - e[b][0], e[a][1] - e[b][1]), b = (lang(0, 1) + lang(2, 3)) / 2, h = (lang(0, 3) + lang(1, 2)) / 2;
+    const W = Math.round(Math.max(1200, Math.min(2600, b))), H = Math.max(40, Math.round(W * h / b)), n0 = fest.n || (R && R.n), z0 = fest.z || (R && R.z);
+    const m = R ? Math.round(.5 * Math.min(W / R.n, H / R.z)) : Math.round(.03 * W);
+    const a = foGerade(g, e, W, H, m), D = foDunkel(a, R ? Math.round(1.6 * W / R.n) : 40);
+    const sx = foSpur(D, false, m, W, H, R ? Math.max(2, Math.floor(R.z / 4)) : 4, .45, n0 || 3, n0 || Math.max(3, Math.min(200, Math.floor(b / 5))), !!R);
+    const n = sx.k, c = W / n; // Kästchen sind höchstens doppelt so hoch wie breit und mindestens ein Drittel so hoch
+    const sy = foSpur(D, true, m, H, W, R ? Math.max(4, Math.floor(n / 5)) : 6, .4, z0 || Math.max(1, Math.floor(H / c / 2)), z0 || Math.max(1, Math.min(300, Math.ceil(3 * H / c))), !!R, c);
+    const z = sy.k;
+    const ort = (u, v) => {
+      const X0 = foStuetz(sx, u, m + H * v / z), Y0 = foStuetz(sy, v, m + W * u / n);
+      return foAbb(a.k, foStuetz(sx, u, Y0) - m + .5, foStuetz(sy, v, X0) - m + .5);
+    };
+    R = { n, z, ort, sx: sx.s, sy: sy.s };
+    e = [ort(0, 0), ort(n, 0), ort(n, z), ort(0, z)];
+  }
+  R.ecken = e;
+  return R;
+}
+function foNormal(g, R) { // gerade Ansicht mit FO_C Bildpunkten pro Kästchen; bei grossen Fotos mehrere Punkte mitteln
+  const w = R.n * FO_C, h = R.z * FO_C, d = new Float32Array(w * h), [a, b] = [R.ort(0, 0), R.ort(R.n, 0)];
+  const q = Math.max(1, Math.min(4, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / w - .15))), W = w * q;
+  foFelder(R, FO_C * q, (o, x, y) => { d[((o / W | 0) / q | 0) * w + ((o % W) / q | 0)] += foPunkt(g, x - .5, y - .5) / (q * q); });
+  return { w, h, d };
+}
+function foWeich(d, w, h, mal) { // leicht weichzeichnen (1-2-1 in beide Richtungen), damit Bildrauschen und Papierkorn nicht als Druck gelten
+  for (; mal > 0; mal--) for (const [s, n, m] of [[1, w, h], [w, h, w]]) for (let j = 0; j < m; j++) {
+    const o = s === 1 ? j * w : j;
+    let vor = d[o];
+    for (let i = 0; i < n; i++) { const p = o + i * s, jetzt = d[p]; d[p] = (vor + 2 * jetzt + d[i < n - 1 ? p + s : p]) / 4; vor = jetzt; }
+  }
+  return d;
+}
+function foFelder(R, C, fn, rand = 0) { // ruft fn(Index, x, y im Foto) für jeden Punkt der geraden Ansicht auf (C Punkte pro Kästchen), innerhalb eines Kästchens linear
+  const stellen = n => [...(rand ? [-rand] : []), ...Array.from({ length: n + 1 }, (_, i) => i), ...(rand ? [n + rand] : [])];
+  const U = stellen(R.n), V = stellen(R.z), P = V.map(v => U.map(u => R.ort(u, v))), px = q => Math.round((q + rand) * C), w = px(R.n + rand);
+  for (let v = 0; v < V.length - 1; v++) for (let u = 0; u < U.length - 1; u++) {
+    const [a, b] = [P[v][u], P[v][u + 1]], [c, d] = [P[v + 1][u], P[v + 1][u + 1]], X = px(U[u]), Y = px(V[v]), B = px(U[u + 1]) - X, H = px(V[v + 1]) - Y;
+    for (let j = 0; j < H; j++) {
+      const t = (j + .5) / H, x0 = a[0] + (c[0] - a[0]) * t, x1 = b[0] + (d[0] - b[0]) * t, y0 = a[1] + (c[1] - a[1]) * t, y1 = b[1] + (d[1] - b[1]) * t;
+      for (let i = 0; i < B; i++) { const s = (i + .5) / B; fn((Y + j) * w + X + i, x0 + (x1 - x0) * s, y0 + (y1 - y0) * s); }
+    }
+  }
+}
+// Kästchen lesen. Ergebnis je Reihe von oben: felder ('leer' | 'zeichen' | 'voll'), zoepfe { c (ab 0), b, ri '/' oder '\', s }, unsicher (Set)
+const FO_ZOPF = .17, FO_ZEICHEN = .17, FO_SCHARF = .45;
+function foLesen(bild, n, z, laengen = [4, 5, 6]) {
+  const C = FO_C, W = bild.w, H = bild.h, mx = new Float32Array(W * H);
+  // Wie kräftig ist gedruckt? Die Schwellen richten sich nach der Dunkelheit der Gitterlinien
+  const messe = d => {
+    const li = [];
+    for (let r = 1; r < z; r++) for (let c = 0; c < n; c++) for (const q of [.3, .7]) { const x = Math.round((c + q) * C); li.push(Math.max(d[(r * C - 1) * W + x], d[r * C * W + x], d[(r * C + 1) * W + x])); }
+    return foMedian(li);
+  };
+  let { d } = foDunkel(bild, Math.round(1.6 * C));
+  const druck = messe(d);
+  let kraft = druck;
+  if (druck < FO_SCHARF && druck > .16) { // Foto: glätten. Ein gestochen scharfes PDF oder ein ohnehin weiches Bild würde dabei schlechter
+    d = foDunkel({ w: W, h: H, d: foWeich(bild.d.slice(), W, H, 2) }, Math.round(1.6 * C)).d;
+    kraft = messe(d);
+  }
+  const staerke = kraft / .26;
+  kraft = Math.max(1, staerke); // scharf gedruckt ist alles kräftiger: Schwache Zufallslinien dürfen dort nicht als Zopf gelten
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = y * W + x; mx[o] = Math.max(d[o], y ? d[o - W] : 0, y < H - 1 ? d[o + W] : 0); }
+  const proben = laengen.map(L => {
+    const t = Array.from({ length: L * 8 }, (_, i) => .04 + .92 * i / (L * 8 - 1)), x = t.map(q => .14 + q * (L - .28));
+    // Gitterlinien zählen nicht als Beweis: Punkte nahe einer senkrechten Linie weglassen
+    const gut = t.map((q, i) => i).filter(i => x[i] % 1 > .15 && x[i] % 1 < .85);
+    return { L, t: gut.map(i => t[i]), x: gut.map(i => Math.floor(x[i] * C)), feld: gut.map(i => Math.floor(x[i])) };
+  });
+  const S1 = FO_ZOPF, S2 = FO_ZEICHEN * Math.max(.6, Math.min(1, staerke));
+  const reihen = [], tmp = new Float32Array(16), kandR = [];
+  // ganz dunkle Kästchen zuerst: Über sie läuft kein Zopf
+  const voll = Array.from({ length: n * z }, (_, q) => {
+    const w = C - 7, l = new Float32Array(w * w), y = (q / n | 0) * C + 4, x = q % n * C + 4;
+    for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) l[j * w + i] = d[(y + j) * W + x + i];
+    return foAnteil(l, l.length, .5) > .4;
+  });
+  for (let r = 0; r < z; r++) {
+    const y = r * C, kand = [];
+    for (const { L, t, x, feld } of proben) for (const ri of '/\\') for (const o of [.04, .1, .16, .22, .28]) for (const un of [.6, .68, .76, .84, .92]) {
+      if (un - o < .42) continue;
+      const ys = t.map(q => Math.max(1, Math.min(H - 2, Math.floor(y + (o + (ri === '\\' ? q : 1 - q) * (un - o)) * C))) * W);
+      for (let c = 0; c + L <= n; c++) {
+        let s = 1, g = 0;
+        if (voll.slice(r * n + c, r * n + c + L).includes(true)) continue;
+        for (let i = 0, a = 0; i < L && s > .7 * S1; i++) {
+          let k = 0;
+          while (a < feld.length && feld[a] === i) { tmp[k++] = mx[ys[a] + c * C + x[a]]; a++; }
+          if (!k) continue;
+          const v = foAnteil(tmp, k, .25) / kraft;
+          s = Math.min(s, v);
+          g += Math.min(v, .4) - .1; // längere Linien zählen mehr, aber nur, wenn jedes Kästchen sie stützt
+        }
+        if (s > .7 * S1) kand.push({ g, s, c, b: L, ri, o, un });
+      }
+    }
+    kandR.push(kand);
+  }
+  // Beste Auswahl je Reihe ohne Überlappung. Alle Zopflinien einer Strickschrift sind gleich gezeichnet: Der zweite Durchgang
+  // bevorzugt darum die Lage (o, un), die im ersten am häufigsten war.
+  const waehle = (kand, stil, streng = .35) => {
+    const best = [{ g: 0, l: null }], ende = Array.from({ length: n + 1 }, () => []);
+    for (const k of kand) if (k.s >= S1) { const st = stil && stil[k.ri], g = k.g - .3 - (st ? streng * k.b * (Math.abs(k.o - st.o) + Math.abs(k.un - st.un)) : 0); if (g > 0) ende[k.c + k.b].push({ g, k }); }
+    for (let c = 1; c <= n; c++) {
+      best[c] = best[c - 1];
+      for (const { g, k } of ende[c]) if (best[k.c].g + g > best[c].g) best[c] = { g: best[k.c].g + g, l: { k, vor: best[k.c].l } };
+    }
+    const out = [];
+    for (let l = best[n].l; l; l = l.vor) out.unshift(l.k);
+    return out;
+  };
+  const erste = kandR.flatMap(k => waehle(k)), stil = {};
+  for (const ri of '/\\') { const l = erste.filter(k => k.ri === ri); if (l.length > 2) stil[ri] = { o: foMedian(l.map(k => k.o)), un: foMedian(l.map(k => k.un)) }; }
+  for (let r = 0; r < z; r++) {
+    const y = r * C, zoepfe = waehle(kandR[r], stil), streng = waehle(kandR[r], stil, 1.1), knapp = [];
+    const lage = [], felder = [], wert = [], fremd = [], unsicher = new Set();
+    for (const k of zoepfe) for (let i = 0; i < k.b; i++) lage[k.c + i] = k;
+    for (const [a, b] of [[zoepfe, streng], [streng, zoepfe]]) for (const k of a) if (!b.some(q => q.c === k.c && q.b === k.b && q.ri === k.ri)) unsicher.add(k.c); // je nach Strenge anders gelesen
+    for (let c = 0; c < n; c++) {
+      const w = C - 7, F = new Float32Array(w * w);
+      for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) F[j * w + i] = d[(y + 4 + j) * W + c * C + 4 + i];
+      if (voll[r * n + c]) { felder.push('voll'); wert.push(0); continue; }
+      const k = lage[c], roh = F.slice();
+      if (k) for (let i = 0; i < w; i++) { // Zopflinie wegmalen: vom dunkelsten Punkt aus, bis es hell wird oder wieder dunkler (dort beginnt ein Zeichen)
+        const t = ((c - k.c + (i + 4) / C) - .14) / (k.b - .28), m = Math.round((k.o + (k.ri === '\\' ? t : 1 - t) * (k.un - k.o)) * C - 3.5), wo = j => (j < 0 || j >= w ? 0 : roh[j * w + i]);
+        let p = m;
+        for (let j = m - 2; j <= m + 2; j++) if (wo(j) > wo(p)) p = j;
+        for (const s of [-1, 1]) for (let j = p; Math.abs(j - p) < 7; j += s) { if (j >= 0 && j < w) F[j * w + i] = 0; if (wo(j + s) < .5 * S2 || (wo(j + s) > wo(j) + .02 && Math.abs(j - p) > 1)) break; }
+      }
+      let zl = 0, dunkel = 0, breit = 0;
+      for (let j = 0; j < w; j++) { let b = 0; for (let i = 0; i < w; i++) if (F[j * w + i] > S2) { dunkel++; b = 1; } breit += b; }
+      for (let j = 0; j < w - 2; j++) {
+        let s = 0;
+        for (let i = 3; i < w - 3; i++) if (F[j * w + i] > S2 || F[(j + 1) * w + i] > S2 || F[(j + 2) * w + i] > S2) s++;
+        // ein Strich, der über den Kästchenrand hinausgeht, ist Gitter oder Zopflinie, kein Zeichen
+        let rand = 0;
+        for (const i of [2, 3, C - 4, C - 3]) for (let q = 0; q < 3; q++) if (d[(y + 4 + j + q) * W + c * C + i] > S2) { rand++; break; }
+        if (rand / 4 <= .6) zl = Math.max(zl, s / (w - 6));
+      }
+      if (k && dunkel / (w * w) > .16 && breit > 8) { fremd.push(c); felder.push('leer'); wert.push(0); unsicher.add(c); }
+      else { felder.push(zl > .75 ? 'zeichen' : 'leer'); wert.push(zl); if (!k && zl > .55 && zl < .9) unsicher.add(c); }
+    }
+    for (const k of zoepfe) k.punkte = Array.from({ length: k.b }, (_, i) => wert[k.c + i]);
+    reihen.push({ felder, wert, zoepfe, knapp, fremd, unsicher });
+  }
+  reihen.druck = druck;
+  return reihen;
+}
+
+// Wie viele Maschen eines Zopfs liegen vorne? Eingezeichnete linke Maschen verraten es (sie liegen hinten), sonst gilt, was bei
+// den anderen Längen gilt, sonst die Hälfte. Ergebnis: { Länge: Anzahl vorne }
+function foVorne(reihen) {
+  const alle = reihen.flatMap(r => r.zoepfe), aus = {}, haeufig = (l, min) => {
+    const m = new Map();
+    for (const x of l) m.set(x, (m.get(x) || 0) + 1);
+    const [x, n] = [...m].sort((a, b) => b[1] - a[1])[0] || [0, 0];
+    return n >= min && n >= .6 * l.length ? x : 0;
+  };
+  const stimmen = l => l.map(k => { const p = k.ri === '/' ? k.punkte.slice().reverse() : k.punkte; let n = 0; while (n < k.b - 1 && p[n] > .75) n++; return n && k.b - n; }).filter(Boolean);
+  const F = haeufig(stimmen(alle), 1);
+  for (const L of new Set(alle.map(k => k.b))) aus[L] = haeufig(stimmen(alle.filter(k => k.b === L)), 3) || (F && F < L ? F : Math.ceil(L / 2));
+  return aus;
+}
+// Aus dem Gelesenen die Zeichen der Strickschrift machen. d = { leer, zeichen, voll, vorne }. Ergebnis: Reihen von oben, je
+// { zs: Zeichen von links, unsicher: Set der Kästchen ab 1 }
+function foDeuten(reihen, d) {
+  return reihen.map((r, i) => {
+    const zs = [], unsicher = new Set([...r.unsicher].map(c => c + 1)), n = r.felder.length;
+    for (let c = 0; c < n;) {
+      const k = r.zoepfe.find(q => q.c === c);
+      if (!k) { zs.push(d[r.felder[c]]); c++; continue; }
+      const F = Math.min(k.b - 1, d.vorne[k.b]), H = k.b - F, p = k.ri === '/' ? k.punkte.slice(F) : k.punkte.slice(0, H), w = p.reduce((a, b) => a + b, 0) / H;
+      let a = w > .55 ? 'li' : 're', klar = w <= .35 || w >= .75;
+      if (i && w > .3 && w < .95) { // schwach gedruckt oder von der Zopflinie verdeckt: Die Reihe darüber zeigt, wie die hinteren Maschen danach liegen
+        const oben = reihen[i - 1].wert.slice(k.ri === '/' ? c : c + F, k.ri === '/' ? c + H : c + k.b);
+        if (oben.every(q => q > .75)) { klar = klar || a === 'li' || w > .55; a = 'li'; } else if (oben.every(q => q < .4) && w < .75) { klar = klar || a === 're' || w < .65; a = 're'; }
+      }
+      zs.push(k.ri === '/' ? `Z:${H}h:${F}re:${H}${a}` : `Z:${F}v:${H}${a}:${F}re`);
+      if (!klar || k.s < 1.15 * FO_ZOPF) unsicher.add(c + 1);
+      for (let i = 0; i < k.b; i++) if (r.fremd.includes(c + i)) unsicher.add(c + 1);
+      c += k.b;
+    }
+    for (const k of r.knapp) if (k.s > .85 * FO_ZOPF && k.g > .1 * k.b) unsicher.add(k.c + 1); // vielleicht ein übersehener Zopf
+    return { zs, unsicher };
+  });
+}
+
+// ---------- Strickschrift aus Foto oder PDF (seit s18): Seite ----------
+// Ablauf: Foto oder PDF wählen → vier Ecken → Raster bestätigen → lesen (ohne KI, oder über die eigene Claude-App) → über dem
+// Foto prüfen → als Entwurf in den Raster-Editor. Das Bild bleibt im Speicher dieser Seite und wird nirgends hochgeladen.
+// Nur ein kleiner gerader Ausschnitt liegt bis zum Speichern des Rasters auf diesem Gerät (K_FOTO), zum Vergleichen im Editor.
+const FO = { key: null }, FO_MAX = 3200, FO_KS = [10, 14, 18, 24, 32, 42], FO_RAND = .5;
+const FO_FARBEN = { '/': '#1565c0', '\\': '#e65100', li: '#8e24aa', un: '#ffd54a', rot: '#e00000' };
+const FO_ECKEN = ['Oben links', 'Oben rechts', 'Unten rechts', 'Unten links'];
+const foTeil = () => (S.projekte[FO.pid] && S.projekte[FO.pid].teile[FO.tid]) || null;
+const foWarte = () => new Promise(r => setTimeout(r, 30)); // lässt die Anzeige nachkommen, bevor gerechnet wird
+function foOeffnen(pid, tid) {
+  const key = `${pid}/${tid}`;
+  if (FO.key === key) return;
+  foLeeren();
+  const rund = S.projekte[pid].teile[tid].art === 'rund';
+  Object.assign(FO, { key, pid, tid, ecken: [], lese: {}, vorne: {}, marken: new Set(), opt: { leer: 're', zeichen: 'li', voll: 'x', nur: rund ? 'nein' : 'ja', laengen: '4-6' } });
+}
+function foLeeren() { if (FO.pdf) FO.pdf.doc.destroy(); for (const k of Object.keys(FO)) delete FO[k]; FO.key = null; }
+
+function foLaden(quelle, w, h, drehen = 0) { // Bild oder Seite auf höchstens FO_MAX verkleinern, dazu das Graubild
+  const f = Math.min(1, FO_MAX / Math.max(w, h)), W = Math.max(1, Math.round(w * f)), H = Math.max(1, Math.round(h * f));
+  const c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+  c.width = drehen % 2 ? H : W; c.height = drehen % 2 ? W : H;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.translate(c.width / 2, c.height / 2); x.rotate(drehen * Math.PI / 2);
+  x.drawImage(quelle, -W / 2, -H / 2, W, H);
+  const rgb = x.getImageData(0, 0, c.width, c.height).data, d = new Float32Array(c.width * c.height);
+  for (let i = 0, j = 0; i < d.length; i++, j += 4) d[i] = .299 * rgb[j] + .587 * rgb[j + 1] + .114 * rgb[j + 2];
+  Object.assign(FO, { bild: c, rgb, g: { w: c.width, h: c.height, d }, ecken: [], R: null, farbe: null, lese: {}, marken: new Set(), vorne: {}, erg: null, kiOffen: false });
+}
+function foBildLesen(datei) {
+  return new Promise((ok, fehler) => {
+    const url = URL.createObjectURL(datei), img = new Image();
+    img.onload = () => { try { foLaden(img, img.naturalWidth, img.naturalHeight); ok(); } catch (e) { fehler(e); } finally { URL.revokeObjectURL(url); } };
+    img.onerror = () => { URL.revokeObjectURL(url); fehler(new Error('Dieses Bild lässt sich nicht lesen.')); };
+    img.src = url;
+  });
+}
+async function foDatei(datei) {
+  const pdf = datei.type === 'application/pdf' || /\.pdf$/i.test(datei.name), key = FO.key;
+  if (FO.pdf) { FO.pdf.doc.destroy(); FO.pdf = null; }
+  FO.laedt = pdf ? 'Lese das PDF …' : 'Lese das Foto …'; FO.fehler = '';
+  foZeigWahl();
+  try {
+    if (pdf) await foPdfOeffnen(datei); else await foBildLesen(datei);
+    if (FO.key !== key) return;
+  } catch (e) { FO.fehler = e.message || 'Diese Datei lässt sich nicht lesen.'; }
+  FO.laedt = '';
+  foZeigen();
+}
+async function foDrehen() {
+  const q = FO.bild, c = document.createElement('canvas');
+  c.width = q.width; c.height = q.height; c.getContext('2d').drawImage(q, 0, 0);
+  foLaden(c, c.width, c.height, 1);
+  foZeigen();
+}
+
+// ---------- Anzeige ----------
+const htmlFoto = t => `<main id="fo">${kopf(`Einlesen: ${t.name}`, '#/p/' + encodeURIComponent(FO.pid))}
+  ${['wahl', 'ecken', 'gitter', 'lesen', 'ergebnis'].map(x => `<section class="card" id="fo-${x}" hidden></section>`).join('')}</main>`;
+function foZeigen() { foZeigWahl(); foZeigEcken(); foZeigGitter(); foZeigLesen(); foZeigErgebnis(); }
+function foSektion(name, html) { const s = $('#fo-' + name); if (!s) return null; s.hidden = !html; s.innerHTML = html || ''; return html ? s : null; }
+function foZeigWahl() {
+  const da = !!FO.bild, p = FO.pdf;
+  const s = foSektion('wahl', `<h2>1. Foto oder PDF</h2>
+    ${da ? '' : '<p>Fotografiere die Strickschrift möglichst gerade von oben, scharf und ohne Schatten. Sie soll das Bild gut ausfüllen. Notizen auf dem Papier stören nicht.</p>'}
+    <div class="actions"><label class="btn small filebtn${da ? '' : ' primary'}">${da ? 'Andere Datei wählen' : 'Foto oder PDF wählen'}<input type="file" id="fo-datei" accept="image/*,application/pdf"></label>
+      ${da && !p ? '<button class="btn small" data-act="fo-drehen">Drehen</button>' : ''}</div>
+    ${p && p.n > 1 ? `<div class="f">Seite mit der Strickschrift</div><div class="stepper"><button class="btn" data-act="fo-seite" data-d="-1" aria-label="Seite zurück"${p.seite < 2 ? ' disabled' : ''}>−</button><output class="fozahl">${p.seite} von ${p.n}</output><button class="btn" data-act="fo-seite" data-d="1" aria-label="Nächste Seite"${p.seite >= p.n ? ' disabled' : ''}>+</button></div>` : ''}
+    ${FO.laedt ? `<p class="hint" role="status">${esc(FO.laedt)}</p>` : ''}${FO.fehler ? `<div class="notice err">${esc(FO.fehler)}</div>` : ''}
+    <p class="hint">Die Datei bleibt auf diesem Gerät. Sie wird nicht hochgeladen und nicht gespeichert.</p>`);
+  if (s) $('#fo-datei', s).addEventListener('change', e => { const d = e.target.files && e.target.files[0]; if (d) foDatei(d); });
+}
+function foZeigEcken() {
+  if (!FO.bild) { foSektion('ecken', ''); return; }
+  const n = FO.ecken.length, fertig = n === 4;
+  const s = foSektion('ecken', `<h2>2. Ecken des Rasters</h2>
+    <p id="fo-eckentext">${fertig ? 'Schieb jetzt in den vier Ausschnitten das Bild, bis das Kreuz genau auf der Ecke des Rasters liegt.' : `Tippe die vier Ecken des Rasters an, die Reihenfolge ist egal. Nur das Raster, ohne die Nummern am Rand.${n ? ` Noch ${4 - n}.` : ''}`}</p>
+    <canvas id="fo-ueber" role="img" aria-label="Das ganze Bild, zum Antippen der vier Ecken"></canvas>
+    ${fertig ? `<div class="folupen">${[0, 1, 3, 2].map(i => `<figure><canvas data-ecke="${i}" tabindex="0" role="img" aria-label="${FO_ECKEN[i]}, mit den Pfeiltasten verschieben"></canvas><figcaption>${FO_ECKEN[i]}</figcaption></figure>`).join('')}</div>
+      <div class="actions"><button class="btn small" data-act="fo-neu">Ecken neu setzen</button><button class="btn small primary" data-act="fo-suchen">Raster suchen</button></div>` : n ? '<div class="actions"><button class="btn small" data-act="fo-neu">Ecken neu setzen</button></div>' : ''}`);
+  if (!s) return;
+  foUeber();
+  $('#fo-ueber').addEventListener('click', e => {
+    const b = e.target.getBoundingClientRect(), p = [(e.clientX - b.left) / b.width * FO.bild.width, (e.clientY - b.top) / b.height * FO.bild.height], E = FO.ecken;
+    if (E.length < 4) {
+      E.push(p);
+      if (E.length === 4) { // sortieren: links/rechts und oben/unten ergeben sich aus der Lage
+        const l = E.slice().sort((a, b) => a[0] + a[1] - b[0] - b[1]), [x, y] = l[1][0] - l[1][1] > l[2][0] - l[2][1] ? [l[1], l[2]] : [l[2], l[1]];
+        FO.ecken = [l[0], x, l[3], y];
+      }
+      foZeigEcken();
+      return;
+    }
+    let i = 0;
+    E.forEach((q, j) => { if (Math.hypot(q[0] - p[0], q[1] - p[1]) < Math.hypot(E[i][0] - p[0], E[i][1] - p[1])) i = j; });
+    E[i] = p;
+    foUeber(); foLupen();
+  });
+  if (!fertig) return;
+  foLupen();
+  s.querySelectorAll('[data-ecke]').forEach(c => {
+    const i = Number(c.dataset.ecke), um = (dx, dy) => {
+      const q = FO.ecken[i];
+      FO.ecken[i] = [Math.max(0, Math.min(FO.bild.width, q[0] + dx)), Math.max(0, Math.min(FO.bild.height, q[1] + dy))];
+      foLupen(i); foUeber();
+    };
+    let alt = null;
+    c.addEventListener('pointerdown', e => { alt = [e.clientX, e.clientY]; c.setPointerCapture(e.pointerId); });
+    c.addEventListener('pointermove', e => { if (!alt) return; const f = foLupe() / c.clientWidth; um((alt[0] - e.clientX) * f, (alt[1] - e.clientY) * f); alt = [e.clientX, e.clientY]; });
+    for (const n of ['pointerup', 'pointercancel']) c.addEventListener(n, () => { alt = null; });
+    c.addEventListener('keydown', e => { const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key]; if (d) { e.preventDefault(); um(...d); } });
+  });
+}
+const foLupe = () => Math.max(60, Math.max(FO.bild.width, FO.bild.height) / 15); // so viele Bildpunkte zeigt ein Ausschnitt
+function foFlaeche(c, w, h) { // Zeichenfläche in Bildschirmauflösung
+  const q = Math.min(window.devicePixelRatio || 1, Math.sqrt(12e6 / (w * h)));
+  c.width = Math.round(w * q); c.height = Math.round(h * q);
+  c.style.width = w + 'px'; c.style.height = h + 'px';
+  const x = c.getContext('2d');
+  x.scale(q, q);
+  return x;
+}
+function foUeber() {
+  const c = $('#fo-ueber');
+  if (!c) return;
+  const B = FO.bild, w = Math.min(c.parentElement.clientWidth - 32, innerHeight * .75 * B.width / B.height), f = w / B.width, x = foFlaeche(c, w, B.height * f), E = FO.ecken.map(p => [p[0] * f, p[1] * f]);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(B, 0, 0, w, B.height * f);
+  x.strokeStyle = FO_FARBEN.rot; x.lineWidth = 2;
+  if (E.length === 4) { x.beginPath(); E.forEach((p, i) => (i ? x.lineTo(...p) : x.moveTo(...p))); x.closePath(); x.stroke(); }
+  for (const p of E) { x.beginPath(); x.arc(p[0], p[1], 9, 0, 7); x.fillStyle = 'rgba(255,255,255,.55)'; x.fill(); x.stroke(); x.beginPath(); x.arc(p[0], p[1], 1.5, 0, 7); x.fillStyle = FO_FARBEN.rot; x.fill(); }
+}
+function foLupen(nur = null) {
+  document.querySelectorAll('#fo [data-ecke]').forEach(c => {
+    const i = Number(c.dataset.ecke), s = foLupe();
+    if (nur !== null && i !== nur && Math.abs(i - nur) === 2) return; // die Ecke gegenüber ändert sich nicht
+    const w = c.parentElement.clientWidth, x = foFlaeche(c, w, w), f = w / s, [a, b] = FO.ecken[i], P = q => [(q[0] - a) * f + w / 2, (q[1] - b) * f + w / 2];
+    x.fillStyle = '#888'; x.fillRect(0, 0, w, w);
+    x.drawImage(FO.bild, a - s / 2, b - s / 2, s, s, 0, 0, w, w);
+    x.strokeStyle = 'rgba(224,0,0,.45)'; x.lineWidth = 1.5; // Kanten zu den Nachbarecken: Sie sollen auf den Rändern des Rasters liegen
+    for (const j of [(i + 1) % 4, (i + 3) % 4]) { x.beginPath(); x.moveTo(w / 2, w / 2); x.lineTo(...P(FO.ecken[j])); x.stroke(); }
+    x.strokeStyle = FO_FARBEN.rot;
+    for (const [p, q] of [[[w / 2 - 14, w / 2], [w / 2 + 14, w / 2]], [[w / 2, w / 2 - 14], [w / 2, w / 2 + 14]]]) { x.beginPath(); x.moveTo(...p); x.lineTo(...q); x.stroke(); }
+  });
+}
+async function foSuchen(fest) {
+  const t = $('#fo-gitter');
+  t.hidden = false;
+  t.innerHTML = '<h2>3. Raster prüfen</h2><p class="hint" role="status">Suche die Linien …</p>';
+  if (!fest) t.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  await foWarte();
+  if (!$('#fo')) return;
+  try {
+    FO.R = foRaster(FO.g, FO.ecken, fest);
+    if (!Number.isFinite(FO.R.ort(0, 0)[0])) throw new Error('unbrauchbar');
+    FO.farbe = foFarbe(FO.R);
+    FO.fehlerG = '';
+  } catch (e) { FO.R = null; FO.fehlerG = 'Hier finde ich kein Raster. Sitzen die vier Ecken richtig?'; }
+  Object.assign(FO, { lese: {}, marken: new Set(), vorne: {}, erg: null, kiOffen: false, kiBild: null, kiText: '', kiFehler: '' });
+  foZeigGitter(); foZeigLesen(); foZeigErgebnis();
+}
+function foFarbe(R) { // gerade Ansicht in Farbe, mit etwas Rand ringsum
+  const w = (R.n + 2 * FO_RAND) * FO_C, h = (R.z + 2 * FO_RAND) * FO_C, c = document.createElement('canvas'), { width: W, height: H } = FO.bild, q = FO.rgb;
+  c.width = w; c.height = h;
+  const x = c.getContext('2d'), b = x.createImageData(w, h), d = b.data;
+  foFelder(R, FO_C, (o, u, v) => {
+    u = Math.max(0, Math.min(W - 1.001, u - .5)); v = Math.max(0, Math.min(H - 1.001, v - .5));
+    const i = u | 0, j = v | 0, a = u - i, e = v - j, p = (j * W + i) * 4;
+    for (let k = 0; k < 3; k++) d[o * 4 + k] = (q[p + k] * (1 - a) + q[p + 4 + k] * a) * (1 - e) + (q[p + W * 4 + k] * (1 - a) + q[p + W * 4 + 4 + k] * a) * e;
+    d[o * 4 + 3] = 255;
+  }, FO_RAND);
+  x.putImageData(b, 0, 0);
+  return c;
+}
+const foReihe = i => (FO.opt.nur === 'ja' ? 2 * i - 1 : i); // i = gezeichnete Reihe von unten, ab 1
+const foZoom = () => `<button class="btn small" data-act="fo-zoom" data-d="-1" aria-label="Kleiner">−</button><button class="btn small" data-act="fo-zoom" data-d="1" aria-label="Grösser">+</button>`;
+function foZeigGitter() {
+  if (!FO.R) { foSektion('gitter', FO.fehlerG ? `<h2>3. Raster prüfen</h2><div class="notice err">${esc(FO.fehlerG)}</div>` : ''); return; }
+  const { n, z } = FO.R, o = FO.opt, wahl = (name, werte) => `<select data-fo="${name}">${werte.map(([v, l]) => `<option value="${v}"${o[name] === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+  const mass = (was, wert, text) => `<div class="f">${text}<div class="stepper"><button class="btn" data-act="fo-mass" data-was="${was}" data-d="-1" aria-label="Eins weniger">−</button><output class="fozahl">${wert}</output><button class="btn" data-act="fo-mass" data-was="${was}" data-d="1" aria-label="Eins mehr">+</button></div></div>`;
+  const arten = [['re', 'rechte Masche'], ['li', 'linke Masche'], ['x', 'keine Masche']], b = Math.hypot(...[0, 1].map(i => FO.R.ort(n, 0)[i] - FO.R.ort(0, 0)[i])) / n;
+  const s = foSektion('gitter', `<h2>3. Raster prüfen</h2>
+    <p>Gefunden: <b>${n} Kästchen breit, ${z} ${z === 1 ? 'Reihe' : 'Reihen'} hoch</b>. Liegen die blauen Linien auf den gedruckten? Vergleiche die Zahlen mit deiner Anleitung.</p>
+    ${b < 9 ? '<div class="notice">Die Kästchen sind auf diesem Bild sehr klein. Geh mit der Kamera näher heran, dann liest die App sicherer.</div>' : ''}
+    <div class="edwrap fowrap" tabindex="0" role="group" aria-label="Gefundenes Raster"><canvas id="fo-raster"></canvas></div>
+    <div class="edwerk">${foZoom()}</div>
+    <div class="fomass">${mass('n', n, 'Kästchen breit')}${mass('z', z, 'Reihen hoch')}</div>
+    <details${FO.angaben ? ' open' : ''} id="fo-angaben"><summary>Was bedeuten die Zeichen?</summary><div class="foangaben">
+      <label class="f">Leeres Kästchen${wahl('leer', arten)}</label>
+      <label class="f">Kästchen mit Strich oder Punkt${wahl('zeichen', arten)}</label>
+      <label class="f">Ganz dunkles Kästchen${wahl('voll', arten)}</label>
+      <label class="f">Gezeichnet ${foTeil().art === 'rund' ? wahl('nur', [['nein', 'ist jede Runde'], ['ja', 'ist nur jede zweite']]) : wahl('nur', [['ja', 'sind nur Hinreihen'], ['nein', 'ist jede Reihe']])}</label>
+      <label class="f">Zöpfe gehen über${wahl('laengen', [['4-6', '4 bis 6 Kästchen (üblich)'], ['2-8', '2 bis 8 Kästchen'], ['0', 'es gibt keine Zöpfe']])}</label></div></details>`);
+  if (!s) return;
+  $('#fo-angaben').addEventListener('toggle', e => { FO.angaben = e.target.open; });
+  s.querySelectorAll('[data-fo]').forEach(x => x.addEventListener('change', () => {
+    FO.opt[x.dataset.fo] = x.value;
+    if (x.dataset.fo === 'nur') foMalen($('#fo-raster'), false);
+    if (x.dataset.fo === 'laengen' && FO.lese.ohne) foOhneKi(); else foZeigErgebnis();
+  }));
+  if (!FO.k) { const w = s.clientWidth - 32; FO.k = FO_KS.filter(k => k * (n + 1) + 48 <= w).pop() || 14; if (FO.k < 14) FO.k = 14; }
+  foMalen($('#fo-raster'), false);
+}
+function foMalen(c, gelesen) {
+  if (!c) return;
+  const { n, z } = FO.R, k = FO.k, m = 24, r = FO_RAND * k, X = m + r, w = n * k + 2 * X, h = z * k + 2 * X, x = foFlaeche(c, w, h), stil = getComputedStyle(document.body);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(FO.farbe, m, m, n * k + 2 * r, z * k + 2 * r);
+  if (!(gelesen && FO.nurFoto)) {
+    x.strokeStyle = gelesen ? 'rgba(20,110,220,.28)' : 'rgba(20,110,220,.75)'; x.lineWidth = 1;
+    x.beginPath();
+    for (let i = 0; i <= n; i++) { x.moveTo(X + i * k, X); x.lineTo(X + i * k, X + z * k); }
+    for (let i = 0; i <= z; i++) { x.moveTo(X, X + i * k); x.lineTo(X + n * k, X + i * k); }
+    x.stroke();
+  }
+  x.fillStyle = stil.getPropertyValue('color'); x.font = '10px sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (let i = 1; i <= n; i++) if (i === 1 || i % (k > 20 ? 1 : 5) === 0) { const p = X + (n - i + .5) * k; x.fillText(i, p, 12); x.fillText(i, p, h - 12); } // 1 = rechts, wie im Editor
+  for (let i = 1; i <= z; i++) { const p = X + (z - i + .5) * k; x.fillText(foReihe(i), 12, p); x.fillText(foReihe(i), w - 12, p); }
+  if (!gelesen || !FO.erg || FO.nurFoto) return;
+  FO.erg.reihen.forEach((reihe, i) => {
+    const y = X + i * k;
+    let u = 1;
+    for (const zn of reihe.zs) {
+      const Z = zeichen(zn), a = X + (u - 1) * k, b = Z.b * k, zopf = ZOPF.exec(zn);
+      const punkt = j => { x.fillStyle = FO_FARBEN.li; x.beginPath(); x.arc(a + (j + .5) * k, y + .78 * k, .14 * k, 0, 7); x.fill(); };
+      if (reihe.unsicher.has(u)) { x.fillStyle = 'rgba(255,205,40,.45)'; x.fillRect(a, y, b, k); }
+      if (zopf) {
+        const h = zopf[2] === 'h', H = Number(zopf[h ? 1 : 3]), li = (h ? zopf[6] : zopf[4]) === 'li';
+        x.strokeStyle = FO_FARBEN[h ? '/' : '\\']; x.lineWidth = Math.max(2.5, .15 * k); x.lineCap = 'round'; x.globalAlpha = .8;
+        x.beginPath(); x.moveTo(a + .22 * k, y + (h ? .8 : .2) * k); x.lineTo(a + b - .22 * k, y + (h ? .2 : .8) * k); x.stroke(); x.globalAlpha = 1;
+        if (li) for (let j = 0; j < H; j++) punkt(h ? Z.b - 1 - j : j);
+      } else if (zn === 'li') punkt(0);
+      else if (zn === 'x') { x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.moveTo(a + .3 * k, y + .3 * k); x.lineTo(a + .7 * k, y + .7 * k); x.moveTo(a + .7 * k, y + .3 * k); x.lineTo(a + .3 * k, y + .7 * k); x.stroke(); }
+      if (FO.marken.has(`${i}/${u}`)) { x.strokeStyle = FO_FARBEN.rot; x.lineWidth = 2.5; x.strokeRect(a + 1, y + 1, b - 2, k - 2); }
+      u += Z.b;
+    }
+  });
+}
+function foZeigLesen() {
+  if (!FO.R) { foSektion('lesen', ''); return; }
+  const da = FO.lese;
+  const s = foSektion('lesen', `<h2>4. Lesen</h2>
+    <p>Beides geht ohne Zusatzkosten. Machst du beides, vergleicht die App die zwei Lesungen und markiert jeden Unterschied.</p>
+    <div class="actions"><button class="btn small${da.ohne ? '' : ' primary'}" data-act="fo-ohne">Ohne KI lesen${da.ohne ? ' ✓' : ''}</button><button class="btn small" data-act="fo-ki" aria-expanded="${!!FO.kiOffen}">Mit KI über deine Claude-App${da.ki ? ' ✓' : ''}</button></div>
+    ${FO.liest ? '<p class="hint" role="status">Lese die Kästchen …</p>' : ''}
+    ${FO.kiOffen ? `<div class="foki"><p>Das Bild des Rasters geht dabei an dein eigenes Claude-Konto, sonst nirgends hin.</p>
+      <ol><li><button class="btn small" data-act="fo-kitext">Anweisung kopieren</button></li>
+      <li><button class="btn small" data-act="fo-kibild"${FO.kiBild ? '' : ' disabled'}>${foTeilbar() ? 'Bild teilen' : 'Bild herunterladen'}</button></li>
+      <li>In der Claude-App einen neuen Chat öffnen, das Bild anhängen, die Anweisung einfügen und senden.</li>
+      <li><label class="f">Antwort hier einfügen<textarea id="fo-antwort" class="mono" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off">${esc(FO.kiText || '')}</textarea></label></li></ol>
+      ${FO.kiFehler ? `<div class="notice err"><span>${esc(FO.kiFehler)}</span><div class="actions"><button class="btn small" data-act="fo-kifehler">Als Rückfrage für Claude kopieren</button></div></div>` : ''}
+      <div class="actions"><button class="btn small primary" data-act="fo-kilesen">Antwort übernehmen</button></div></div>` : ''}`);
+  if (s && FO.kiOffen) $('#fo-antwort').addEventListener('input', e => { FO.kiText = e.target.value; });
+}
+async function foOhneKi() {
+  FO.liest = true;
+  foZeigLesen();
+  await foWarte();
+  const l = { '4-6': [4, 5, 6], '2-8': [2, 3, 4, 5, 6, 7, 8], 0: [] }[FO.opt.laengen];
+  if (!FO.R) return;
+  FO.lese.ohne = foLesen(foNormal(FO.g, FO.R), FO.R.n, FO.R.z, l);
+  FO.liest = false; FO.quelle = FO.lese.ki ? 'ki' : 'ohne'; FO.marken = new Set();
+  foZeigLesen(); foZeigErgebnis(true);
+}
+
+// ---------- Weg mit KI: Die App schreibt die Anweisung und prüft die Antwort, gefragt wird in der eigenen Claude-App ----------
+const foAnweisung = (n, z) => `Lies die Strickschrift auf dem Bild ab. Das Bild zeigt genau das Raster: ${n} Kästchen breit, ${z} Reihen hoch. Am Rand stehen Nummern: die Spalten 1 bis ${n} von links nach rechts, die Reihen 1 bis ${z} von unten nach oben.
+
+Schreib nur ab, was gedruckt ist. Deute nichts und ergänze nichts, auch wenn dir eine Stelle strickerisch unlogisch vorkommt. Handschriftliche Notizen, Farbstift, Schatten und Falten gehören nicht zur Strickschrift.
+
+Zeichen für jedes Kästchen, von links nach rechts, mit Leerzeichen getrennt:
+.   leeres Kästchen
+-   Kästchen mit einem Strich, einem Punkt oder einem anderen kleinen Zeichen
+X   ganz dunkel gefülltes Kästchen
+/( )   schräge Linie über mehrere Kästchen, die nach rechts ansteigt
+\\( )   schräge Linie über mehrere Kästchen, die nach rechts abfällt
+In die Klammer kommt für jedes Kästchen, über das die Linie geht, was dort sonst noch gedruckt ist, also . oder -. Die schräge Linie selbst zählt dabei nicht.
+?   direkt hinter einem Zeichen oder einer Klammer: Hier bist du nicht sicher.
+
+Geh Reihe für Reihe vor. Bestimme bei jeder schrägen Linie zuerst, in welcher Spalte sie beginnt und in welcher sie endet. Zähl am Schluss nach: Jede Reihe hat genau ${n} Kästchen, die Kästchen in den Klammern zählen mit.
+
+Antworte nur mit einem Codeblock mit ${z} Zeilen, eine pro Reihe, vorne die Nummer der Reihe. Ein erfundenes Beispiel mit 12 Kästchen:
+3: - - . . . . - /(. . . - -)`;
+const foTeilbar = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] })); } catch (e) { return false; } };
+async function foKiBildBauen() { // gerades Raster mit Nummern am Rand
+  const { n, z } = FO.R, k = Math.max(20, Math.min(44, Math.floor(1560 / (Math.max(n, z) + 3)))), m = Math.round(1.4 * k), c = document.createElement('canvas');
+  c.width = n * k + 2 * m; c.height = z * k + 2 * m;
+  const x = c.getContext('2d'), r = FO_RAND * FO_C;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(FO.farbe, r, r, n * FO_C, z * FO_C, m, m, n * k, z * k);
+  x.strokeStyle = '#1565c0'; x.lineWidth = 2; x.strokeRect(m, m, n * k, z * k);
+  x.fillStyle = '#0d47a1'; x.font = `${Math.round(.5 * k)}px sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+  for (let i = 1; i <= n; i++) { const p = m + (i - .5) * k; x.fillText(i, p, m * .55); x.fillText(i, p, c.height - m * .45); }
+  for (let i = 1; i <= z; i++) { const p = m + (z - i + .5) * k; x.fillText(i, m * .5, p); x.fillText(i, c.width - m * .5, p); }
+  FO.kiBild = await new Promise(ok => c.toBlob(ok, 'image/jpeg', .92));
+}
+async function foKiTeilen() {
+  const datei = new File([FO.kiBild], 'strickschrift.jpg', { type: 'image/jpeg' });
+  if (foTeilbar()) { try { await navigator.share({ files: [datei] }); } catch (e) { if (e.name !== 'AbortError') melde('Teilen hat nicht geklappt.', 'err'); } return; }
+  const a = document.createElement('a'), url = URL.createObjectURL(datei);
+  a.href = url; a.download = datei.name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+function foAntwort(text, n, z) { // Antwort der KI in dieselbe Form bringen wie foLesen; wirft Fehler mit den betroffenen Reihen
+  const reihen = Array(z).fill(null), fehler = [], block = /```[^\n]*\n([\s\S]*?)```/.exec(text);
+  for (const zeile of (block ? block[1] : text).split(/\r?\n/)) {
+    const m = /^\s*(?:reihe\s*)?(\d+)\s*:\s*(.*)$/i.exec(zeile);
+    if (!m) continue;
+    const i = Number(m[1]), felder = [], wert = [], zoepfe = [], unsicher = new Set();
+    let s = m[2].replace(/[–—−•·]/g, a => (a === '·' ? '.' : '-')).replace(/[…]/g, '...'), schlecht = '';
+    if (i < 1 || i > z) { fehler.push(`Reihe ${i} gibt es nicht, das Raster hat ${z} Reihen.`); continue; }
+    const eins = a => { felder.push(a === '-' ? 'zeichen' : a === '.' ? 'leer' : 'voll'); wert.push(a === '-' ? 1 : 0); };
+    while ((s = s.replace(/^[\s,|]+/, ''))) {
+      const t = /^([/\\])\s*\(([^)]*)\)\s*(\?)?/.exec(s) || /^([.\-xX])(\?)?/.exec(s);
+      if (!t) { schlecht = `Reihe ${i}: «${s.slice(0, 8)}» verstehe ich nicht.`; break; }
+      const c = felder.length;
+      if (t[0][0] === '/' || t[0][0] === '\\') {
+        const innen = t[2].replace(/[\s,|?]/g, '');
+        if (!/^[.\-]{2,12}$/.test(innen)) { schlecht = `Reihe ${i}: In der Klammer ${t[0]} dürfen nur 2 bis 12 Zeichen . oder - stehen.`; break; }
+        for (const a of innen) eins(a);
+        zoepfe.push({ c, b: innen.length, ri: t[1], s: 1, punkte: wert.slice(c) });
+        if (t[3] || t[2].includes('?')) unsicher.add(c);
+      } else { eins(t[1]); if (t[2]) unsicher.add(c); }
+      s = s.slice(t[0].length);
+    }
+    if (!schlecht && felder.length !== n) schlecht = `Reihe ${i} hat ${felder.length} statt ${n} Kästchen.`;
+    if (!schlecht && reihen[z - i]) schlecht = `Reihe ${i} kommt zweimal vor.`;
+    if (schlecht) { fehler.push(schlecht); reihen[z - i] = reihen[z - i] || 'fehler'; continue; }
+    reihen[z - i] = { felder, wert, zoepfe, knapp: [], fremd: [], unsicher };
+  }
+  const fehlt = reihen.map((r, j) => (r ? 0 : z - j)).filter(Boolean).reverse();
+  if (fehlt.length === z) throw new Error('In diesem Text finde ich keine Reihen. Kopiere die ganze Antwort mit den Zeilen «1: …», «2: …».');
+  if (fehlt.length) fehler.push(`${fehlt.length === 1 ? 'Es fehlt Reihe' : 'Es fehlen die Reihen'} ${fehlt.join(', ')}.`);
+  if (fehler.length) throw new Error(fehler.slice(0, 12).join(' '));
+  return reihen;
+}
+function foKiLesen() {
+  try { FO.lese.ki = foAntwort(FO.kiText || '', FO.R.n, FO.R.z); FO.kiFehler = ''; } catch (e) { FO.kiFehler = e.message; foZeigLesen(); return; }
+  Object.assign(FO, { quelle: 'ki', marken: new Set(), kiOffen: false });
+  foZeigLesen(); foZeigErgebnis(true);
+}
+
+// ---------- Ergebnis prüfen und übernehmen ----------
+function foStarts(zs) { const m = new Map(); let c = 1; for (const z of zs) { m.set(c, z); c += zeichen(z).b; } return m; }
+function foAuswerten() {
+  const basis = FO.lese[FO.quelle], andere = FO.lese[FO.quelle === 'ki' ? 'ohne' : 'ki'], d = { ...FO.opt, vorne: { ...foVorne(basis) } };
+  if (andere) for (const [L, f] of Object.entries(foVorne(andere))) if (!d.vorne[L]) d.vorne[L] = f;
+  Object.assign(d.vorne, FO.vorne);
+  const reihen = foDeuten(basis, d), zweite = andere && foDeuten(andere, d);
+  let anders = 0;
+  reihen.forEach((r, i) => {
+    const st = foStarts(r.zs), beginn = c => { while (!st.has(c)) c--; return c; };
+    r.unsicher = new Set([...r.unsicher].map(beginn));
+    if (zweite) { const b = foStarts(zweite[i].zs); for (const [c, z] of st) if (b.get(c) !== z) { r.unsicher.add(c); anders++; } else r.unsicher.delete(c); } // zweimal gleich gelesen gilt als sicher
+  });
+  return { reihen, vorne: d.vorne, anders, verglichen: !!zweite, druck: basis.druck };
+}
+function foZeigErgebnis(hin) {
+  if (!FO.R || !FO.lese[FO.quelle]) { FO.erg = null; foSektion('ergebnis', ''); return; }
+  FO.erg = foAuswerten();
+  const E = FO.erg, arten = new Map(), beide = FO.lese.ohne && FO.lese.ki;
+  let un = 0;
+  for (const r of E.reihen) { un += r.unsicher.size; for (const z of r.zs) if (ZOPF.test(z)) arten.set(z, (arten.get(z) || 0) + 1); }
+  const laengen = [...new Set([...arten.keys()].map(z => ZEICHEN[z].b))].sort(nachZahl), zz = [...arten.values()].reduce((a, b) => a + b, 0);
+  const s = foSektion('ergebnis', `<h2>5. Mit dem Foto vergleichen</h2>
+    ${beide ? `<div class="f">Grundlage${seg('foquelle', [['ohne', 'Ohne KI'], ['ki', 'Mit KI']], FO.quelle)}</div>` : ''}
+    ${E.druck !== undefined && E.druck < .07 ? '<div class="notice err">Das Foto ist unscharf oder sehr blass, das Ergebnis ist kaum brauchbar. Mach besser ein neues.</div>' : ''}
+    <div class="notice${un ? '' : ' ok'}">${E.verglichen ? (E.anders ? `Die zwei Lesungen unterscheiden sich an ${E.anders === 1 ? '1 Stelle' : `${E.anders} Stellen`}, gelb markiert.` : 'Beide Lesungen sind genau gleich.') : un ? `${un === 1 ? '1 Stelle ist' : `${un} Stellen sind`} unsicher, gelb markiert.` : 'Keine unsicheren Stellen.'}</div>
+    <p>Die Farben zeigen, was die App gelesen hat. Tippe jede Stelle an, die nicht stimmt: Sie wird rot und kommt im Raster als Erstes dran. Schau vor allem die Zöpfe an.</p>
+    <div class="edwrap fowrap" tabindex="0" role="group" aria-label="Gelesene Strickschrift über dem Foto"><canvas id="fo-bild"></canvas></div>
+    <div class="edwerk">${foZoom()}<button class="btn small${FO.nurFoto ? ' primary' : ''}" data-act="fo-nurfoto" aria-pressed="${!!FO.nurFoto}">Nur Foto</button></div>
+    <p class="hint folegende"><span><i style="background:${FO_FARBEN['/']}"></i>Zopf, Hilfsnadel hinter die Arbeit</span><span><i style="background:${FO_FARBEN['\\']}"></i>Zopf, Hilfsnadel vor die Arbeit</span><span><i class="rund" style="background:${FO_FARBEN.li}"></i>linke Masche</span></p>
+    <p id="fo-was" class="hint" aria-live="polite">Reihen und Kästchen sind wie im Raster nummeriert, Kästchen 1 ist rechts.</p>
+    ${zz ? `<details open><summary>${zz === 1 ? '1 Zopf' : `${zz} Zöpfe`}: So werden sie gestrickt</summary><div class="palette fozoepfe">${[...arten].sort((a, b) => ZEICHEN[a[0]].b - ZEICHEN[b[0]].b || (a[0] < b[0] ? -1 : 1)).map(([z, n]) => `<div class="pal"><span class="psy" style="width:${ZEICHEN[z].b * 13}px">${symHtml(z)}</span><span>${n}× ${esc(edKurz(z))}</span></div>`).join('')}</div>
+      <p class="hint">Vergleiche das mit der Legende deiner Anleitung. Wie viele Maschen vorne liegen, sieht man der Linie nicht an:</p>
+      <div class="foangaben">${laengen.map(L => `<label class="f">Zopf über ${L}: vorne liegen<select data-vorne="${L}">${Array.from({ length: L - 1 }, (_, i) => `<option value="${i + 1}"${E.vorne[L] === i + 1 ? ' selected' : ''}>${i + 1} ${i ? 'Maschen' : 'Masche'}</option>`).join('')}</select></label>`).join('')}</div></details>` : ''}
+    <div class="actions"><button class="btn small primary" data-act="fo-uebernehmen">Ins Raster übernehmen</button></div>
+    <p class="hint">Dort korrigierst du die markierten Stellen und speicherst. Daneben siehst du immer den passenden Ausschnitt vom Foto.</p>`);
+  if (!s) return;
+  s.querySelectorAll('[name=foquelle]').forEach(x => x.addEventListener('change', () => { FO.quelle = x.value; FO.marken = new Set(); foZeigErgebnis(); }));
+  s.querySelectorAll('[data-vorne]').forEach(x => x.addEventListener('change', () => { FO.vorne[x.dataset.vorne] = Number(x.value); foZeigErgebnis(); }));
+  const c = $('#fo-bild');
+  foMalen(c, true);
+  c.addEventListener('click', e => {
+    const b = c.getBoundingClientRect(), X = 24 + FO_RAND * FO.k, { n, z } = FO.R, u = Math.floor((e.clientX - b.left - X) / FO.k) + 1, i = Math.floor((e.clientY - b.top - X) / FO.k);
+    if (u < 1 || u > n || i < 0 || i >= z) return;
+    const st = foStarts(E.reihen[i].zs);
+    let a = u;
+    while (!st.has(a)) a--;
+    const zn = st.get(a), B = zeichen(zn).b, p = `${i}/${a}`, re = n - a - B + 2;
+    if (FO.marken.has(p)) FO.marken.delete(p); else FO.marken.add(p);
+    $('#fo-was').textContent = `Reihe ${foReihe(z - i)}, Kästchen ${re}${B > 1 ? ` bis ${re + B - 1}` : ''}: gelesen als «${edKurz(zn)}».${FO.marken.has(p) ? ' Als falsch markiert, nochmals tippen hebt das auf.' : ' Markierung aufgehoben.'}`;
+    foMalen(c, true);
+  });
+  if (hin) s.scrollIntoView({ block: 'start', behavior: 'smooth' });
+}
+function foUebernehmen() {
+  const t = foTeil(), key = K_ENTWURF + FO.key, { n, z } = FO.R, zeilen = [], un = [];
+  if (LS.get(key) && !confirm('Für dieses Teil gibt es schon einen nicht gespeicherten Entwurf. Ersetzen?')) return;
+  for (let i = 1; i <= z; i++) {
+    const r = FO.erg.reihen[z - i], nr = foReihe(i);
+    zeilen.push(`# Foto: ${i}`, `${nr}: ${edPacken(r.zs)}`);
+    for (const c of foStarts(r.zs).keys()) if (r.unsicher.has(c) || FO.marken.has(`${z - i}/${c}`)) un.push(`${nr}/${c}`);
+  }
+  const text = [`Name: ${t.name}`, `Breite: ${n}`, ...(FO.opt.nur === 'ja' ? ['Nur Hinreihen'] : []), ...(un.length ? ['# unsicher: ' + un.join(' ')] : []), ...zeilen].join('\n');
+  try { schriftRechnen('ed', leseSchrift(text)); } catch (e) { melde('Das lässt sich nicht übernehmen: ' + e.message, 'err'); return; }
+  const c = document.createElement('canvas'), k = Math.min(FO_C, Math.floor(Math.sqrt(1.6e6 / (n * z)))), r = FO_RAND * FO_C;
+  c.width = n * k; c.height = z * k;
+  c.getContext('2d').drawImage(FO.farbe, r, r, n * FO_C, z * FO_C, 0, 0, n * k, z * k);
+  const foto = { n, z, url: c.toDataURL('image/jpeg', .72) };
+  if (!LS.set(key, { text, herk: [], basis: textId(''), zeit: Date.now() })) { melde('Der Speicher dieses Browsers ist voll.', 'err'); return; }
+  FO_STREIFEN.set(FO.key, foto);
+  if (!LS.set(K_FOTO + FO.key, foto)) LS.del(K_FOTO + FO.key); // dann nur, solange die App offen ist
+  location.hash = `#/e/${encodeURIComponent(FO.pid)}/${encodeURIComponent(FO.tid)}`;
+}
+function foKlick(act, d) {
+  if (act === 'fo-drehen') foDrehen();
+  else if (act === 'fo-seite') foPdfSeite(FO.pdf.seite + Number(d.d));
+  else if (act === 'fo-neu') { Object.assign(FO, { ecken: [], R: null, fehlerG: '', lese: {}, erg: null }); foZeigen(); }
+  else if (act === 'fo-suchen') foSuchen();
+  else if (act === 'fo-mass') { const f = { n: FO.R.n, z: FO.R.z }; f[d.was] = Math.max(d.was === 'n' ? 2 : 1, Math.min(300, f[d.was] + Number(d.d))); foSuchen(f); }
+  else if (act === 'fo-zoom') {
+    FO.k = FO_KS[Math.max(0, Math.min(FO_KS.length - 1, FO_KS.indexOf(FO.k) + Number(d.d)))];
+    foMalen($('#fo-raster'), false); foMalen($('#fo-bild'), true);
+  }
+  else if (act === 'fo-ohne') foOhneKi();
+  else if (act === 'fo-ki') { FO.kiOffen = !FO.kiOffen; foZeigLesen(); if (FO.kiOffen && !FO.kiBild) foKiBildBauen().then(foZeigLesen); }
+  else if (act === 'fo-kitext') kopieren(foAnweisung(FO.R.n, FO.R.z), 'Anweisung kopiert.');
+  else if (act === 'fo-kibild') foKiTeilen();
+  else if (act === 'fo-kifehler') kopieren(`Deine Abschrift passt noch nicht zum Raster: ${FO.kiFehler} Schau diese Reihen auf dem Bild nochmals an und gib den ganzen Codeblock neu aus.`, 'Rückfrage kopiert.');
+  else if (act === 'fo-kilesen') foKiLesen();
+  else if (act === 'fo-nurfoto') { FO.nurFoto = !FO.nurFoto; const b = $('[data-act="fo-nurfoto"]'); b.classList.toggle('primary', FO.nurFoto); b.setAttribute('aria-pressed', FO.nurFoto); foMalen($('#fo-bild'), true); }
+  else if (act === 'fo-uebernehmen') foUebernehmen();
+}
+
+// ---------- PDF: Seite als Bild zeichnen ----------
+// pdf.js von Mozilla (Apache-Lizenz) wird erst beim ersten PDF geladen, in fester Fassung und mit Prüfsumme: Stimmt sie nicht, läuft
+// der fremde Code nicht. Das PDF selbst verlässt das Gerät nicht.
+const PDFJS = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/';
+const PDFJS_SHA = { 'pdf.min.mjs': '27fc2a057a00f92a4334ad06e17dbd7259912954e9fb7f76400bcca5fd190a9c', 'pdf.worker.min.mjs': '1baa1844c89c80a5b2797c916e75ab29254be46d8e9cb53cb6364d7aad84be36' };
+let pdfjs = null;
+async function foPdfjs() {
+  if (pdfjs) return pdfjs;
+  const hole = async name => {
+    let b;
+    try { const r = await fetch(PDFJS + name, { referrerPolicy: 'no-referrer' }); if (!r.ok) throw 0; b = await r.arrayBuffer(); }
+    catch (e) { throw new Error('Für PDFs braucht es beim ersten Mal Internet. Ein Foto oder Bildschirmfoto geht auch ohne.'); }
+    const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', b))].map(x => x.toString(16).padStart(2, '0')).join('');
+    if (h !== PDFJS_SHA[name]) throw new Error('Der PDF-Leser ist nicht in der erwarteten Fassung angekommen und wird darum nicht benutzt.');
+    return URL.createObjectURL(new Blob([b], { type: 'text/javascript' }));
+  };
+  const [kern, helfer] = await Promise.all([hole('pdf.min.mjs'), hole('pdf.worker.min.mjs')]);
+  const lib = await import(kern);
+  lib.GlobalWorkerOptions.workerSrc = helfer;
+  return (pdfjs = lib);
+}
+async function foPdfOeffnen(datei) {
+  const lib = await foPdfjs();
+  let doc;
+  try { doc = await lib.getDocument({ data: new Uint8Array(await datei.arrayBuffer()), isEvalSupported: false }).promise; }
+  catch (e) { throw new Error(e && e.name === 'PasswordException' ? 'Dieses PDF ist mit einem Passwort geschützt.' : 'Dieses PDF lässt sich nicht lesen.'); }
+  FO.pdf = { doc, n: doc.numPages, seite: 1 };
+  await foPdfZeichnen();
+}
+async function foPdfZeichnen() {
+  const s = await FO.pdf.doc.getPage(FO.pdf.seite), v = s.getViewport({ scale: 1 }), v2 = s.getViewport({ scale: FO_MAX / Math.max(v.width, v.height) }), c = document.createElement('canvas');
+  c.width = Math.round(v2.width); c.height = Math.round(v2.height);
+  await s.render({ canvasContext: c.getContext('2d'), viewport: v2, intent: 'print' }).promise; // 'print' zeichnet auch, wenn die Seite gerade im Hintergrund ist
+  foLaden(c, c.width, c.height);
+}
+async function foPdfSeite(n) {
+  if (FO.laedt || n < 1 || n > FO.pdf.n) return;
+  FO.pdf.seite = n; FO.laedt = 'Zeichne die Seite …';
+  foZeigWahl();
+  try { await foPdfZeichnen(); } catch (e) { FO.fehler = 'Diese Seite lässt sich nicht zeichnen.'; }
+  FO.laedt = '';
+  if (FO.key) foZeigen();
+}
+
 // ---------- Ereignisse ----------
 document.addEventListener('change', e => {
   if (e.target.name === 'rrAnsicht' && e.target.closest('#app')) nutzerAendern({ 'einstellungen/rueckreihen': e.target.value === 'vorne' ? 'vorne' : 'gestrickt' });
@@ -3371,6 +4248,7 @@ document.addEventListener('click', e => {
   else if (act === 'teil-bearbeiten' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgTeil(pid, tid);
   else if (act === 'schrift-einfuegen' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgSchrift(pid, tid);
   else if (act === 'schrift-neu' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgSchriftNeu(pid, tid);
+  else if (act.startsWith('fo-')) { if (FO.key) foKlick(act, el.dataset); }
   else if (act.startsWith('ed-')) { if (ED.key) edKlick(act, el.dataset); }
   else if (act === 'position' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgPosition(pid, tid, s);
   else if (act === 'abmelden') abmelden();
@@ -3420,7 +4298,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Nur für lokale Tests mit nachgebautem Abgleich: Innereien zum Prüfen freigeben.
-if (window.__strickSyncMock) window.__strickTest = { ANSAGE, strickPlan, alleSaetze, schrittSaetze, kopfSatz, rumpfSatz, nrVon, reiheMitNr, leseSchrift, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, maschenAuf, maschenSaetze, nochSaetze, vorschauSaetze, erklaerSaetze, SM, PREP, S, ED, edModell, edText, pruefeSchrift, schriftRechnen, musterText, MUSTER, ZEICHEN, edWaehle };
+if (window.__strickSyncMock) window.__strickTest = { ANSAGE, strickPlan, alleSaetze, schrittSaetze, kopfSatz, rumpfSatz, nrVon, reiheMitNr, leseSchrift, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, maschenAuf, maschenSaetze, nochSaetze, vorschauSaetze, erklaerSaetze, SM, PREP, S, ED, edModell, edText, pruefeSchrift, schriftRechnen, musterText, FO, foAnweisung, foAntwort, foStarts, foAuswerten, zeichen, MUSTER, ZEICHEN, edWaehle };
 
 checkUpdate();
 start();
