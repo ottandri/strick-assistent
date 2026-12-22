@@ -192,6 +192,7 @@
   .chart .rn.ber { font-weight: 400; font-style: italic; opacity: .7; }
   .chart .zl.ber { color: var(--muted); }
   .chart .leer { background: var(--chip); }
+  .chart .still { color: var(--muted); }
   .chart .akt { background: var(--accent-soft); }
   .chart .zl.fertig { opacity: .35; }
   .chart .zl.jetzt { background: var(--accent); color: var(--accent-text); }
@@ -246,7 +247,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's12';
+const VERSION = 's13';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -465,6 +466,14 @@ const ZEICHEN = {
   // Beim Zählen ("Masche 1 bis 4 von 120") zählen abgekettete Maschen mit, so hat auch eine ganz abgekettete Reihe Maschen.
   ab:    { w: 1, b: 1, bild: ['x'], rr: 'abl', abk: 're', zus: true, sym: '∩', erkl: 'rechte Masche abketten, in Rückreihen links', kurz: 'rechts abketten', sag: n => `${n} rechts abketten` },
   abl:   { w: 1, b: 1, bild: ['x'], rr: 'ab', abk: 'li', zus: true, sym: '∩•', erkl: 'linke Masche abketten, in Rückreihen rechts', kurz: 'links abketten', sag: n => `${n} links abketten` },
+  // Stufenlos abketten (seit s13): offen = die letzte Masche der Reihe bleibt ungestrickt. Beginnt die nächste Reihe
+  // dort mit Abketten, ist das die erste abgekettete Masche, siehe rumpfSatz.
+  offen: { w: 1, b: 1, bild: ['offen'], rr: 'offen', zus: false, satz: true, sym: '–', erkl: 'letzte Masche nicht stricken (die nächste Reihe beginnt mit stufenlosem Abketten)', sag: () => 'Die letzte Masche nicht stricken' },
+  // Stillgelegte Maschen (seit s13, zum Beispiel die zweite Seite beim Halsausschnitt): In dieser Reihe ist dort nichts
+  // zu tun, die Strickschrift zeigt aber, wie sie liegen. Reihen mit nur stillgelegten Maschen brauchen einen Hinweis.
+  _re:   { w: 0, b: 1, bild: ['_re'], rr: '_re', leer: true, still: true, sym: '', erkl: 'stillgelegte Masche (rechts)' },
+  _li:   { w: 0, b: 1, bild: ['_li'], rr: '_li', leer: true, still: true, sym: '•', erkl: 'stillgelegte Masche (links)' },
+  _RM:   { w: 0, b: 1, bild: ['_RM'], rr: '_RM', leer: true, still: true, sym: 'R', erkl: 'stillgelegte Randmasche' },
   x:     { w: 0, b: 1, bild: ['x'], rr: 'x', leer: true, sym: '', erkl: 'keine Masche, überspringen' }
 };
 // Zöpfe allgemein (seit s9, für eingefügte Strickschriften): "Z:3v:2li:3re" heisst 3 Maschen auf eine Hilfsnadel
@@ -525,9 +534,12 @@ const MUSTER = {
 //   Abschnitt 11: Durchgang 3 | Reihe 3 | Nadel 4 mm
 //                                        ab Reihe 11 der Strickschrift; "Reihe 3" = so heisst diese Reihe in der
 //                                        Anleitung, angesagt und angezeigt wird ab hier 3, 4, 5 …
+//   Hinweis 94: Die übrigen Maschen stilllegen.
+//                                        wird vor Reihe 94 angesagt; eine Reihe ganz ohne zu strickende Maschen
+//                                        (nur x und stillgelegte) ist ein Schritt für sich, nur mit dem Hinweis
 //   1: RM li*2 Z:3v:2li:3re re*6 …       eine Reihe, von links nach rechts wie gezeichnet (Zeichen siehe ZEICHEN)
 function leseSchrift(text) {
-  const m = { name: '', breite: 0, reihen: 0, nurHinreihen: false, zeilen: {}, abschnitte: [] };
+  const m = { name: '', breite: 0, reihen: 0, nurHinreihen: false, zeilen: {}, abschnitte: [], hinweise: {} };
   const fehler = (nr, s) => { throw new Error(`Zeile ${nr}: ${s}`); };
   String(text).split(/\r?\n/).forEach((roh, i) => {
     const z = roh.trim(), nr = i + 1;
@@ -548,6 +560,11 @@ function leseSchrift(text) {
         else fehler(nr, `«${o}» nicht verstanden. Möglich sind «Reihe 3» und «Nadel 4 mm».`);
       }
       m.abschnitte.push(a);
+    } else if ((x = /^hinweis\s+(\d+)\s*:\s*(.+)$/i.exec(z))) {
+      const r = Number(x[1]);
+      if (m.hinweise[r]) fehler(nr, `Hinweis ${r} kommt doppelt vor.`);
+      if (x[2].length > 300) fehler(nr, 'Ein Hinweis darf höchstens 300 Zeichen haben.');
+      m.hinweise[r] = /[.!?]$/.test(x[2]) ? x[2] : x[2] + '.';
     } else if ((x = /^(?:reihe\s+)?(\d+)\s*:\s*(.+)$/i.exec(z))) {
       const r = Number(x[1]);
       if (m.zeilen[r]) fehler(nr, `Reihe ${r} kommt doppelt vor.`);
@@ -562,6 +579,7 @@ function leseSchrift(text) {
   if (!m.reihen) m.reihen = m.nurHinreihen && hoechste % 2 ? hoechste + 1 : hoechste;
   if (m.reihen > 2000) throw new Error('Höchstens 2000 Reihen.');
   if (hoechste > m.reihen) throw new Error(`Reihe ${hoechste} liegt nach «Reihen: ${m.reihen}».`);
+  for (const r of Object.keys(m.hinweise)) if (r < 1 || r > m.reihen) throw new Error(`Hinweis ${r}: Die Strickschrift hat ${m.reihen} Reihen.`);
   m.abschnitte.sort((a, b) => a.ab - b.ab);
   m.abschnitte.forEach((a, i) => {
     if (a.ab < 1 || a.ab > m.reihen) throw new Error(`Abschnitt «${a.name}» beginnt bei Reihe ${a.ab}, die Strickschrift hat ${m.reihen}.`);
@@ -609,6 +627,7 @@ function nrIn(m, r) {
   const a = abschnittIn(m, r);
   return a && a.nr ? a.nr + r - a.ab : r;
 }
+const hinweisIn = (m, r) => (m.hinweise && m.hinweise[r]) || null;
 const mitNummern = m => (m.abschnitte || []).some(a => a.nr);
 // Reihe der Strickschrift zu einer genannten Nummer: zuerst im Abschnitt, in dem man gerade ist
 function reiheMitNr(m, n, beiR) {
@@ -671,13 +690,18 @@ function strickPlan(t) {
     // Wie die Maschen vor dieser Reihe erscheinen, je Kästchen: Beim Abketten verrät das, ob es die Randmasche ist
     // und wie die Masche danach (die neue Randmasche) gestrickt wird
     const vorher = new Map();
-    if (r > 1) for (const f of sch.zeilen[r - 1].felder) ZEICHEN[f.z].bild.forEach((z, j) => vorher.set(f.c + j, z));
+    if (r > 1) for (const f of sch.zeilen[r - 1].felder) ZEICHEN[f.z].bild.forEach((z, j) => vorher.set(f.c + j, z.replace(/^_/, '')));
     // Hinreihen und Runden von rechts nach links, Rückreihen von links nach rechts
     const e = (rueck ? felder : felder.slice().reverse()).map(f => {
-      if (rueck && ZEICHEN[f.z].satz) throw new Error(`Reihe ${nrIn(sch.m, r)}: Zöpfe in Rückreihen kann die App noch nicht ansagen`);
+      if (rueck && ZEICHEN[f.z].vorher) throw new Error(`Reihe ${nrIn(sch.m, r)}: Zöpfe in Rückreihen kann die App noch nicht ansagen`);
       const a = rueck ? ZEICHEN[f.z].rr : f.z;
       const alt = vorher.get(f.c);
       return { a, w: ZEICHEN[a].w, out: ZEICHEN[f.z].aus ?? f.b, c: f.c, alt: rueck && ZEICHEN[alt] ? ZEICHEN[alt].rr : alt };
+    });
+    if (!e.length && !hinweisIn(sch.m, r)) throw new Error(`Reihe ${r} hat keine Maschen. Sie braucht eine Zeile «Hinweis ${r}: …».`);
+    e.forEach((u, i) => {
+      if (u.alt === 'offen' && (i > 0 || !ZEICHEN[u.a].abk)) throw new Error(`Reihe ${r}: Nach «offen» muss die Reihe dort mit Abketten beginnen`);
+      if (u.a === 'offen' && i < e.length - 1) throw new Error(`Reihe ${r}: «offen» geht nur bei der letzten Masche der Reihe`);
     });
     const vor = [0]; // vor[i] = Maschen auf der rechten Nadel vor Einheit i
     for (const u of e) vor.push(vor[vor.length - 1] + u.out);
@@ -708,6 +732,7 @@ function strickPlan(t) {
       schritte.push({ r, a: i, e: j });
       i = j;
     }
+    if (!e.length) schritte.push({ r, a: 0, e: 0 }); // nur ein Hinweis, zum Beispiel "neuen Faden ansetzen"
     pl.reihen.push({ r, rueck, e, vor, total: vor[e.length], schritte });
   }
   planCache.set(key, pl);
@@ -718,7 +743,7 @@ function posAusStand(pl, st) {
   const r = Math.min(Math.max(1, st.reihe), pl.R + 1);
   if (r > pl.R) return { r, k: 0 };
   const rm = pl.reihen[r];
-  if (st.masche >= rm.total) return { r: r + 1, k: 0 };
+  if (rm.total && st.masche >= rm.total) return { r: r + 1, k: 0 };
   let k = 0;
   for (const s of rm.schritte) if (rm.vor[s.a] <= st.masche) k = s.a;
   return { r, k, gerundet: rm.vor[k] !== st.masche };
@@ -758,10 +783,18 @@ function rumpfSatz(pl, s) {
         k++;
       }
       const wie = x => (x.art === 'RM' ? 'Randmasche' : `${x.n} ${artWort(x.art)}`);
-      gruppen.push([arten.length === 1 ? `${wie(arten[0])} abketten` : `${k - i} abketten: ` + aufzaehlung(arten.map(wie))], []);
+      // Stufenlos: Die erste Masche blieb in der Reihe davor ungestrickt, die zweite wird nur abgehoben. Bei 1 Masche
+      // ist die abgehobene schon die, die übrig bleibt; ab 3 werden die weiteren wie gewohnt gestrickt.
+      const stufenlos = rm.e[i].alt === 'offen', n = k - i;
+      if (stufenlos) {
+        const rest = arten.slice(); // ohne die ungestrickte und die abgehobene Masche
+        for (let weg = Math.min(2, n); weg > 0; weg--) { if (rest[0].n > 1) rest[0] = { ...rest[0], n: rest[0].n - 1 }; else rest.shift(); }
+        gruppen.push([`${n === 1 ? '1 Masche' : n} stufenlos abketten: 1 Masche abheben und die nicht gestrickte darüberziehen` + (rest.length ? `, dann ${aufzaehlung(rest.map(wie))}` : '')], []);
+      } else gruppen.push([arten.length === 1 ? `${wie(arten[0])} abketten` : `${n} abketten: ` + aufzaehlung(arten.map(wie))], []);
       if (k < s.e) {
         const b = rm.e[k].a, alt = rm.e[k].alt;
-        gruppen.push([b !== 'RM' ? `Die Masche auf der rechten Nadel ist schon die nächste: ${ZEICHEN[b].sag(1)}`
+        gruppen.push([stufenlos && n === 1 ? `Die abgehobene Masche ist ${b === 'RM' ? 'die neue Randmasche' : 'schon die nächste'}`
+          : b !== 'RM' ? `Die Masche auf der rechten Nadel ist schon die nächste: ${ZEICHEN[b].sag(1)}`
           : alt === 're' || alt === 'li' ? `Die nächste Masche, 1 ${artWort(alt)}, ist die neue Randmasche`
             : 'Die Masche auf der rechten Nadel ist die Randmasche'], []);
         k++;
@@ -792,6 +825,7 @@ function abschnittSatz(pl, r) {
 }
 function woSatz(pl, s) {
   const rm = pl.reihen[s.r], a = rm.vor[s.a] + 1, b = rm.vor[s.e];
+  if (!rm.total) return 'Nur ein Hinweis, keine Maschen.';
   return a === b ? `Masche ${a} von ${rm.total}.` : `Masche ${a} bis ${b} von ${rm.total}.`;
 }
 const abSatz = (rm, k) => `Weiter ab Masche ${rm.vor[k] + 1} von ${rm.total}.`;
@@ -803,7 +837,10 @@ const abSatz = (rm, k) => `Weiter ab Masche ${rm.vor[k] + 1} von ${rm.total}.`;
 // Reihe ein Vielfaches an Aufnahmen.
 const stueck = (...saetze) => saetze.filter(Boolean).join(' ');
 function schrittStueck(pl, s, abschnitt) {
-  return stueck(abschnitt && s.a === 0 ? abschnittSatz(pl, s.r) : null, s.a === 0 ? kopfSatz(pl, s.r) : null,
+  const hinweis = s.a === 0 ? hinweisIn(pl.sch.m, s.r) : null;
+  const wechsel = abschnitt && s.a === 0 ? abschnittSatz(pl, s.r) : null;
+  if (!pl.reihen[s.r].total) return stueck(wechsel, hinweis);
+  return stueck(wechsel, hinweis, s.a === 0 ? kopfSatz(pl, s.r) : null,
     rumpfSatz(pl, s), s.e === pl.reihen[s.r].e.length ? `${reiheOderRunde(pl)}nende.` : null);
 }
 function schrittSaetze(pl, s, kopf, abschnitt) {
@@ -1610,8 +1647,9 @@ function dlgSchrift(pid, tid) {
   const pruefe = text => {
     const sch = schriftZeilen(textId(text), leseSchrift(text)), m = sch.m;
     if (t.art !== 'rund') sch.zeilen.forEach((z, r) => {
-      if (z && r % 2 === 0 && z.felder.some(f => ZEICHEN[f.z].satz)) throw new Error(`Reihe ${r} ist eine Rückreihe mit einem Zopf. Das kann die App noch nicht ansagen.`);
+      if (z && r % 2 === 0 && z.felder.some(f => ZEICHEN[f.z].vorher)) throw new Error(`Reihe ${r} ist eine Rückreihe mit einem Zopf. Das kann die App noch nicht ansagen.`);
     });
+    strickPlan({ ...t, schrift: text }); // findet auch, was erst beim Ansagen stört (Abketten, offene Maschen, leere Reihen)
     const gez = sch.zeilen.filter(z => z && !z.berechnet).length;
     return { m, gez };
   };
@@ -1706,7 +1744,7 @@ const ansagePraefix = `${ANSAGE.stimme}|${ANSAGE.tempo}|K${ANSAGE.pausen.komma}S
 // "eins links" (Rückmeldung 15.12.2026). Angezeigt bleibt die Ziffer. Der Schlüssel hängt an der
 // gesprochenen Form, so werden betroffene Sätze nach einer Änderung neu erzeugt.
 function sprechText(text) {
-  return String(text).replace(/(^|[\s,:])1 (rechts|links|vor|hinter)\b/g, (m, vor, art, pos) => `${vor}${pos === 0 && !vor ? 'Eine' : 'eine'} ${art}`)
+  return String(text).replace(/(^|[\s,:])1 (rechts|links|vor|hinter|Masche)\b/g, (m, vor, art, pos) => `${vor}${pos === 0 && !vor ? 'Eine' : 'eine'} ${art}`)
     .replace(/(\. |^)eine /g, (m, vor) => vor + 'Eine ');
 }
 // Schlüssel einer Tonaufnahme: Stimme, Tempo, Pausen und gesprochener Text. Ändert sich eines davon,
@@ -2204,7 +2242,7 @@ function sitzungAktiv(k) {
 // Ein neuer Schritt wird angesagt: den vorherigen ins Tempo übernehmen, wenn er gemessen werden kann.
 function sitzungSchritt(z, pl, s) {
   const now = Date.now(), m = SM.messung;
-  if (m && m.pl === pl.key && now - m.t0 <= SCHRITT_MAX) {
+  if (m && m.pl === pl.key && now - m.t0 <= SCHRITT_MAX && pl.reihen[m.s.r].total) {
     const rm = pl.reihen[m.s.r], n = rm.vor[m.s.e] - rm.vor[m.s.a], sek = (now - m.t0) / 1000;
     const abs = pl.sch.m.abschnitte || [], ab = abschnittBei(pl, m.s.r), i = ab ? abs.indexOf(ab) : 0;
     const t = z.d.tempo;
@@ -2354,6 +2392,7 @@ function posText(k, aktiv) {
   const seite = r => `${reiheOderRunde(pl)} ${nrVon(pl, r)}` + (pl.art === 'rund' ? '' : ` · ${r % 2 ? 'Hinreihe' : 'Rückreihe'}`);
   if (aktiv) {
     const rm = pl.reihen[aktiv.r], a = rm.vor[aktiv.a] + 1, b = rm.vor[aktiv.e];
+    if (!rm.total) return `${seite(aktiv.r)} · nur Hinweis`;
     return `${seite(aktiv.r)} · Masche ${a === b ? a : `${a}–${b}`} von ${rm.total}`;
   }
   if (P.r > pl.R) return 'Ende der Strickschrift';
@@ -2393,7 +2432,7 @@ function htmlVorbereiten(k) {
     if (PREP.fehler) h += `<p class="errtext">${esc(PREP.fehler)}</p>`;
     h += `<div><button class="btn primary" data-act="sm-vorbereiten">${PREP.fehler ? 'Nochmals versuchen' : 'Ansagen erzeugen'}</button></div>`;
   }
-  h += `<p class="hint">Das braucht einmal Internet und dauert meist unter einer Minute. Danach liegen die Sätze auf diesem Gerät, beim Stricken braucht es kein Netz. Jedes Gerät erzeugt seine eigenen. Wird die Ansagegrösse geändert, kommen neue Sätze dazu.</p>
+  h += `<p class="hint">Das braucht einmal Internet und dauert ${f <= 216 ? 'meist unter einer Minute' : `ungefähr ${Math.ceil(f / 216)} Minuten`}. Danach liegen die Sätze auf diesem Gerät, beim Stricken braucht es kein Netz. Jedes Gerät erzeugt seine eigenen. Wird die Ansagegrösse geändert, kommen neue Sätze dazu.</p>
     <details><summary class="hint">Fehlende Sätze anzeigen</summary><ul class="hint">${k.fehlend.slice(0, 40).map(x => `<li>${esc(x)}</li>`).join('')}${f > 40 ? `<li>… und ${f - 40} weitere</li>` : ''}</ul></details>
   </section>`;
   return h;
@@ -2429,7 +2468,7 @@ function htmlSchrift(k, aktiv) {
     h += links ? nrBtn : leer;
     for (const f of z.felder) {
       const zz = zeichenIn(r, f.z), Z = ZEICHEN[zz];
-      h += `<span class="zl${akt}${ber}${Z.leer ? ' leer' : ''}${f.b > 1 ? ' breit' : ''}${r === zeigeR ? mark[f.c] || '' : ''}${r === zeigeR && f.c === zielC ? ' ziel' : ''}"${f.b > 1 ? ` style="grid-column:span ${f.b}"` : ''}>${symHtml(zz)}</span>`;
+      h += `<span class="zl${akt}${ber}${Z.leer ? ' leer' : ''}${Z.still ? ' still' : ''}${f.b > 1 ? ' breit' : ''}${r === zeigeR ? mark[f.c] || '' : ''}${r === zeigeR && f.c === zielC ? ' ziel' : ''}"${f.b > 1 ? ` style="grid-column:span ${f.b}"` : ''}>${symHtml(zz)}</span>`;
     }
     h += links ? leer : nrBtn;
   }
