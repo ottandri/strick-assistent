@@ -175,6 +175,7 @@
   .sm-text.spricht { color: var(--accent); }
   .sm-btns { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   .sm-btns .btn { min-height: 78px; font-size: 18px; padding: 0 6px; }
+  .sm-btns .klein { min-height: 56px; font-size: 15px; line-height: 1.2; }
   .sm-btns .sm-weiter { grid-column: 1 / -1; min-height: 116px; font-size: 30px; }
   .sm-mic { min-height: 54px; font-size: 16px; }
   .sm-mic.an { background: var(--ok-soft); color: var(--ok); }
@@ -247,7 +248,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's13';
+const VERSION = 's14';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -629,13 +630,16 @@ function nrIn(m, r) {
 }
 const hinweisIn = (m, r) => (m.hinweise && m.hinweise[r]) || null;
 const mitNummern = m => (m.abschnitte || []).some(a => a.nr);
-// Reihe der Strickschrift zu einer genannten Nummer: zuerst im Abschnitt, in dem man gerade ist
+// Reihe der Strickschrift zu einer genannten Nummer: zuerst im Abschnitt, in dem man gerade ist, sonst die
+// nächstgelegene Reihe mit dieser Nummer in einem anderen Abschnitt (seit s14, die Ansage nennt ihn dann)
 function reiheMitNr(m, n, beiR) {
   if (!mitNummern(m)) return n >= 1 && n <= m.reihen ? n : null;
   const a = abschnittIn(m, Math.min(beiR, m.reihen));
   const ab = a ? a.ab : 1, i = (m.abschnitte || []).indexOf(a), bis = a && m.abschnitte[i + 1] ? m.abschnitte[i + 1].ab - 1 : m.reihen;
   for (let r = ab; r <= bis; r++) if (nrIn(m, r) === n) return r;
-  return null;
+  let best = null;
+  for (let r = 1; r <= m.reihen; r++) if (nrIn(m, r) === n && (best === null || Math.abs(r - beiR) < Math.abs(best - beiR))) best = r;
+  return best;
 }
 
 const schriftCache = new Map();
@@ -696,7 +700,7 @@ function strickPlan(t) {
       if (rueck && ZEICHEN[f.z].vorher) throw new Error(`Reihe ${nrIn(sch.m, r)}: Zöpfe in Rückreihen kann die App noch nicht ansagen`);
       const a = rueck ? ZEICHEN[f.z].rr : f.z;
       const alt = vorher.get(f.c);
-      return { a, w: ZEICHEN[a].w, out: ZEICHEN[f.z].aus ?? f.b, c: f.c, alt: rueck && ZEICHEN[alt] ? ZEICHEN[alt].rr : alt };
+      return { a, w: ZEICHEN[a].w, out: ZEICHEN[f.z].aus ?? f.b, netto: ZEICHEN[f.z].bild.filter(z => z !== 'x').length, c: f.c, alt: rueck && ZEICHEN[alt] ? ZEICHEN[alt].rr : alt };
     });
     if (!e.length && !hinweisIn(sch.m, r)) throw new Error(`Reihe ${r} hat keine Maschen. Sie braucht eine Zeile «Hinweis ${r}: …».`);
     e.forEach((u, i) => {
@@ -733,7 +737,8 @@ function strickPlan(t) {
       i = j;
     }
     if (!e.length) schritte.push({ r, a: 0, e: 0 }); // nur ein Hinweis, zum Beispiel "neuen Faden ansetzen"
-    pl.reihen.push({ r, rueck, e, vor, total: vor[e.length], schritte });
+    const still = sch.zeilen[r].felder.filter(f => ZEICHEN[f.z].still).length;
+    pl.reihen.push({ r, rueck, e, vor, total: vor[e.length], schritte, still });
   }
   planCache.set(key, pl);
   return pl;
@@ -848,21 +853,115 @@ function schrittSaetze(pl, s, kopf, abschnitt) {
 }
 const ANFANG_WEITER = stueck('Anfang der Strickschrift.', 'Sag Weiter.');
 const NICHTS_WEITER = stueck('Noch nichts angesagt.', 'Sag Weiter.');
-const nichtDa = pl => (mitNummern(pl.sch.m) ? `Diese ${reiheOderRunde(pl)} gibt es in diesem Abschnitt nicht.`
+const nichtDa = pl => (mitNummern(pl.sch.m) ? `Diese ${reiheOderRunde(pl)} gibt es in der Strickschrift nicht.`
   : stueck(`Diese ${reiheOderRunde(pl)} gibt es nicht.`, `Die Strickschrift hat ${pl.R} ${reiheOderRunde(pl)}n.`));
 function festeSaetze(pl) {
   return ['Ende der Strickschrift.', NICHTS_WEITER, ANFANG_WEITER, 'Sag Weiter.', 'Zurück.', nichtDa(pl),
-    'Pause. Sag Start, um weiterzumachen.', `${reiheOderRunde(pl)}nanfang.`];
+    'Pause. Sag Start, um weiterzumachen.', `${reiheOderRunde(pl)}nanfang.`, HILFE, ZU_VIELE(pl), 'In diesem Schritt gibt es nichts Besonderes.'];
 }
+// ---------- Antworten auf Fragen (seit s14) ----------
+// Jede Funktion liefert Stücke für die Position P. alleSaetze ruft sie für jede mögliche Position auf, darum
+// gibt es für jede Antwort eine Tonaufnahme.
+// "Wie viele Maschen sollte ich haben?": alles auf den Nadeln, mit Randmaschen, ohne abgekettete. Mitten in der Reihe
+// zählen beide Nadeln zusammen. Am Reihenanfang gilt der Stand nach der Reihe davor.
+function maschenAuf(pl, P) {
+  const summe = (rm, k) => rm.e.reduce((n, u, i) => n + (i < k ? u.netto : u.w), 0);
+  const vorR = P.k === 0 && P.r > 1 ? pl.reihen[P.r - 1] : null;
+  if (vorR && (vorR.total || P.r > pl.R)) return { n: summe(vorR, vorR.e.length), still: vorR.still };
+  const rm = pl.reihen[Math.min(P.r, pl.R)];
+  return { n: summe(rm, P.k), still: rm.still };
+}
+function maschenSaetze(pl, P) {
+  const { n, still } = maschenAuf(pl, P);
+  return [n ? `Du solltest jetzt ${n === 1 ? '1 Masche' : `${n} Maschen`} auf den Nadeln haben.` : 'Du solltest jetzt keine Maschen mehr auf den Nadeln haben.',
+    ...(still ? [`Dazu kommen ${still} stillgelegte.`] : [])];
+}
+// "Wie viele noch?": Maschen bis zum Reihenende und Reihen bis zum Ende des Abschnitts
+function nochSaetze(pl, P) {
+  const W = reiheOderRunde(pl);
+  if (P.r > pl.R) return ['Ende der Strickschrift.'];
+  const out = [], rm = pl.reihen[P.r];
+  if (P.k) {
+    const n = rm.e.slice(P.k).reduce((x, u) => x + u.w, 0);
+    out.push(`Noch ${n === 1 ? '1 Masche' : `${n} Maschen`} bis zum ${W}nende.`);
+  }
+  const bei = P.k ? P.r : Math.max(1, P.r - 1), a = abschnittBei(pl, bei), abs = pl.sch.m.abschnitte || [], nach = abs[abs.indexOf(a) + 1];
+  const bis = a && nach ? nach.ab - 1 : pl.R, ab = P.k ? P.r + 1 : P.r;
+  let z = 0;
+  for (let r = ab; r <= bis; r++) if (pl.reihen[r].total) z++;
+  const wo = abs.length ? 'in diesem Abschnitt' : 'in dieser Strickschrift';
+  out.push(z ? `${P.k ? 'Danach noch' : 'Noch'} ${z === 1 ? `eine ${W}` : `${z} ${W}n`} ${wo}.` : `Das ${P.k ? 'ist' : 'war'} die letzte ${W} ${wo}.`);
+  return out;
+}
+// "Was kommt?": die nächste Reihe, die noch nicht begonnen ist
+const ABNAHMEN = new Set(['k2tog', 'ssk', 'p2tog', 'ssp']);
+const istZopf = a => !!ZEICHEN[a].vorher || a === 'C6R' || a === 'C6L';
+function besonderesSatz(rm) {
+  const n = f => rm.e.filter(u => f(u.a)).length, teile = [];
+  const z = n(istZopf), ab = n(a => ABNAHMEN.has(a)), um = n(a => a === 'U'), ket = n(a => !!ZEICHEN[a].abk);
+  if (z) teile.push(z === 1 ? 'ein Zopf' : `${z} Zöpfe`);
+  if (ab) teile.push(ab === 1 ? 'eine Abnahme' : `${ab} Abnahmen`);
+  if (um) teile.push(um === 1 ? 'ein Umschlag' : `${um} Umschläge`);
+  if (ket) teile.push(ket === 1 ? 'eine Masche zum Abketten' : `${ket} Maschen zum Abketten`);
+  if (n(a => a === 'offen')) teile.push('eine ungestrickte Masche am Schluss');
+  return teile.length ? `Darin: ${aufzaehlung(teile)}.` : 'Ohne Zöpfe, Abnahmen und Abketten.';
+}
+function vorschauSaetze(pl, P) {
+  const r = P.k ? P.r + 1 : P.r;
+  if (r > pl.R) return ['Danach ist die Strickschrift zu Ende.'];
+  const rm = pl.reihen[r];
+  return rm.total ? ['Als Nächstes kommt:', kopfSatz(pl, r), besonderesSatz(rm)] : ['Als Nächstes kommt:', schrittStueck(pl, rm.schritte[0], false)];
+}
+// "Erklär das": was im Schritt besonders ist, ausführlich
+const ERKLAERT = {
+  k2tog: '2 rechts zusammen: Rechts in die nächsten 2 Maschen zusammen einstechen und sie als eine rechte Masche stricken.',
+  ssk: '2 überzogen zusammen: Die nächste Masche abheben, die folgende rechts stricken, dann die abgehobene darüberziehen.',
+  p2tog: '2 links zusammen: Links in die nächsten 2 Maschen zusammen einstechen und sie als eine linke Masche stricken.',
+  ssp: '2 links verschränkt zusammen: Von hinten zuerst in die zweite, dann in die erste Masche einstechen und beide zusammen links stricken.',
+  rv: 'Rechts verschränkt: Hinten in die Masche einstechen und sie rechts stricken.',
+  lv: 'Links verschränkt: Von hinten in das hintere Maschenglied einstechen und die Masche links stricken.',
+  U: 'Umschlag: Den Faden über die rechte Nadel legen. In der nächsten Reihe wird er wie eine Masche gestrickt.',
+  offen: 'Die letzte Masche bleibt ungestrickt auf der linken Nadel. Dann wenden. Die nächste Reihe beginnt mit stufenlosem Abketten, dabei wird diese Masche als erste abgekettet.',
+  abk: 'Abketten: 2 Maschen stricken und die erste über die zweite ziehen. Dann immer die nächste stricken und die vorherige darüberziehen. Die letzte gestrickte Masche bleibt auf der rechten Nadel und zählt nicht als abgekettet.',
+  stufenlos: 'Stufenlos abketten: Auf der rechten Nadel liegt noch die ungestrickte Masche der Reihe davor. Die erste Masche der linken Nadel nur abheben und die ungestrickte darüberziehen. Das ist die erste abgekettete Masche. Danach wie gewohnt weiter abketten.'
+};
+function erklaerSaetze(pl, s) {
+  const out = new Set();
+  if (s) for (const u of pl.reihen[s.r].e.slice(s.a, s.e)) {
+    if (ZEICHEN[u.a].abk) { if (u.alt === 'offen') out.add(ERKLAERT.stufenlos); else if (!out.has(ERKLAERT.stufenlos)) out.add(ERKLAERT.abk); }
+    else if (ERKLAERT[u.a]) out.add(ERKLAERT[u.a]);
+    else if (istZopf(u.a)) out.add(ZEICHEN[u.a].erkl + '.');
+  }
+  return out.size ? [...out] : ['In diesem Schritt gibt es nichts Besonderes.'];
+}
+const HILFE = 'Du kannst sagen: Weiter, Nochmal, Zurück, Wo bin ich, Wie viele Maschen sollte ich haben, Wie viele noch, Was kommt, Erklär das, Reihe von vorne, Springe auf Reihe 12, Masche 40, und Pause.';
+const ZU_VIELE = pl => `So viele Maschen hat diese ${reiheOderRunde(pl)} nicht.`;
+
 // Ansage-Prüfung: alle Stücke, die beim Stricken dieses Teils vorkommen können.
-// Muss zu smBefehl und woSaetze passen: Jedes Stück, das dort entsteht, muss hier aufgezählt sein.
+// Muss zu smBefehl, woSaetze und den Antworten oben passen: Jedes Stück, das dort entsteht, muss hier aufgezählt sein.
+const saetzeCache = new Map();
 function alleSaetze(pl, t, nr) {
+  const key = pl.key + '|' + teilName(t, nr);
+  let e = saetzeCache.get(key);
+  if (!e) {
+    e = alleSaetzeRechnen(pl, t, nr);
+    if (saetzeCache.size > 20) saetzeCache.clear();
+    saetzeCache.set(key, e);
+  }
+  return e;
+}
+function alleSaetzeRechnen(pl, t, nr) {
   const set = new Set(festeSaetze(pl));
+  for (const a of pl.sch.m.abschnitte || []) set.add(`${a.name}.`);
+  const antworten = P => { for (const f of [maschenSaetze, nochSaetze, vorschauSaetze]) for (const x of f(pl, P)) set.add(x); };
+  antworten({ r: pl.R + 1, k: 0 });
   set.add(`${teilName(t, nr)}.`);
   for (let r = 1; r <= pl.R; r++) {
     const rm = pl.reihen[r];
     set.add(kopfSatz(pl, r));
     for (const s of rm.schritte) {
+      antworten({ r, k: s.a });
+      for (const x of erklaerSaetze(pl, s)) set.add(x);
       set.add(schrittStueck(pl, s, false));
       if (s.a === 0) set.add(schrittStueck(pl, s, true));
       set.add(woSatz(pl, s));
@@ -2021,17 +2120,55 @@ async function wachHalten() {
 // ---------- Strick-Modus: Spracherkennung (Strategie B) ----------
 // Eine dauerhafte Sitzung bleibt auch während der Ansage offen; was sie dann hört, wird ignoriert.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const ZAHLWORT = { eins: 1, ein: 1, eine: 1, zwei: 2, zwo: 2, drei: 3, vier: 4, 'fünf': 5, fuenf: 5, 'füf': 5, sechs: 6,
-  sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, 'zwölf': 12, zwoelf: 12 };
-const LABEL = { start: 'Start', weiter: 'Weiter', nochmal: 'Nochmal', zurueck: 'Zurück', wo: 'Wo bin ich?', pause: 'Pause' };
+// Zahlwörter 1 bis 199, falls die Erkennung keine Ziffern liefert ("vierzig", "einhundertzwanzig")
+const ZAHLWORT = (() => {
+  const E = ['', 'ein', 'zwei', 'drei', 'vier', 'fünf', 'sechs', 'sieben', 'acht', 'neun'], Z = ['', 'zehn', 'zwanzig', 'dreissig', 'vierzig', 'fünfzig', 'sechzig', 'siebzig', 'achtzig', 'neunzig'];
+  const w = { eins: 1, eine: 1, zwo: 2, 'füf': 5, elf: 11, 'zwölf': 12, sechzehn: 16, siebzehn: 17 };
+  const setze = (k, n) => { if (!(k in w)) w[k] = n; };
+  for (let i = 1; i < 10; i++) setze(E[i], i);
+  for (let i = 3; i < 10; i++) if (i !== 6 && i !== 7) setze(E[i] + 'zehn', 10 + i);
+  for (let z = 1; z < 10; z++) { setze(Z[z], z * 10); if (z > 1) for (let i = 1; i < 10; i++) setze(E[i] + 'und' + Z[z], z * 10 + i); }
+  for (const [k, n] of Object.entries(w)) { setze('hundert' + k, 100 + n); setze('einhundert' + k, 100 + n); }
+  setze('hundert', 100); setze('einhundert', 100);
+  for (const [k, n] of Object.entries(w)) { setze(k.replace(/ü/g, 'ue').replace(/ö/g, 'oe'), n); setze(k.replace(/ss/g, 'ß'), n); }
+  return w;
+})();
+const zahlAus = x => (/^\d+$/.test(x) ? parseInt(x, 10) : Object.hasOwn(ZAHLWORT, x) ? ZAHLWORT[x] : null);
+const LABEL = { start: 'Start', weiter: 'Weiter', nochmal: 'Nochmal', zurueck: 'Zurück', wo: 'Wo bin ich?', pause: 'Pause',
+  maschen: 'Wie viele Maschen?', noch: 'Wie viele noch?', vorschau: 'Was kommt?', erklaer: 'Erklär das', vorne: 'Reihe von vorne', hilfe: 'Hilfe' };
+// Masche in einem Sprung: "Masche 40" (gezählt in Strickrichtung), "Randmasche" = erste, "letzte Masche" = letzte
+function mascheAus(s) {
+  if (/letzt\S* (?:rand ?)?masch/.test(s)) return 'letzte';
+  const m = s.match(/masch\S* (?:nummer )?(\d+|[a-zäöüß]+)/) || s.match(/ (\d+)(?:te|ten)? masch/);
+  const n = m ? zahlAus(m[1]) : null;
+  if (n) return n;
+  return /rand ?masch|reihenanfang|erste\S* masch/.test(s) ? 1 : null;
+}
 function befehlErkennen(roh) {
   const s = ' ' + roh.toLowerCase().replace(/[.,!?;:„“"']/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
-  // Springen nur mit "gehe/spring … Reihe N" oder wenn nur "Reihe N" gesagt wurde, damit ein Gespräch nicht die Position verstellt
-  const m = s.match(/(?:geh\S*|gang|gah|spring\S*)\s+(?:\S+\s+){0,2}?(?:reihe|zeile|runde)\s+(\d+|[a-zäöü]+)/) || s.match(/^ (?:reihe|zeile|runde) (\d+|[a-zäöü]+) $/);
+  // Springen nur mit "gehe/spring …" oder wenn nur "Reihe N" (mit Masche) gesagt wurde, damit ein Gespräch nicht die Position
+  // verstellt. Es braucht ein Endergebnis, sonst würde "Reihe 1" aus "Reihe 12" oder die Masche fehlte.
+  const m = s.match(/(?:geh\S*|gang|gah|spring\S*)\s+(?:\S+\s+){0,2}?(?:reihe|zeile|runde)\s+(\d+|[a-zäöüß]+)(.*)$/)
+    || s.match(/^ (?:reihe|zeile|runde) (\d+|[a-zäöüß]+)( | (?:ab |bei |und )?(?:letzte )?(?:rand ?)?masche(?: \S+)? )$/);
   if (m) {
-    const n = /^\d+$/.test(m[1]) ? parseInt(m[1], 10) : ZAHLWORT[m[1]];
-    if (n) return { typ: 'gehe', n, label: `Gehe zu Reihe ${n}`, final: true };
+    const n = zahlAus(m[1]), ma = mascheAus(' ' + m[2].trim() + ' ');
+    if (n) return { typ: 'gehe', n, m: ma, label: `Gehe zu Reihe ${n}${ma ? `, ${ma === 'letzte' ? 'letzte Masche' : `Masche ${ma}`}` : ''}`, final: true };
   }
+  const nurMasche = s.match(/ (?:gehe?|gang|gah|spring\S*) (?:bitte )?(?:(?:zu|zur|auf|uf|an) )?(?:die |der |de )?((?:letzte\S* |erste\S* )?(?:rand ?)?masch.*)$/);
+  if (nurMasche) {
+    const ma = mascheAus(' ' + nurMasche[1]);
+    if (ma) return { typ: 'gehe', n: null, m: ma, label: `Gehe zu ${ma === 'letzte' ? 'letzter Masche' : `Masche ${ma}`}`, final: true };
+  }
+  // Fragen: Erst das Endergebnis zählt, sonst käme "Wie viele Maschen" vor dem "noch" an
+  if (/ wie? ?vi+e?l|maschenzahl|maschen z[äe]hlen/.test(s)) {
+    if (/ no(ch|h|)? /.test(s.replace(/noch ?mal/g, ' '))) return { typ: 'noch', label: LABEL.noch, final: true };
+    if (/masch/.test(s)) return { typ: 'maschen', label: LABEL.maschen, final: true };
+    return null;
+  }
+  if (/ (von|vo) (vorne|vorn|vorna|vorne) /.test(s)) return { typ: 'vorne', label: LABEL.vorne };
+  if (/ was (kommt|chunt|chunnt|folgt) /.test(s)) return { typ: 'vorschau', label: LABEL.vorschau };
+  if (/ (erkl[äa]r|erklaer)/.test(s) || / wie geht das /.test(s)) return { typ: 'erklaer', label: LABEL.erklaer };
+  if (/ hilfe | was kann ich sagen | welche befehle /.test(s)) return { typ: 'hilfe', label: LABEL.hilfe };
   if (/wo bin ich|wo sind wir|wo bini|wo bin i /.test(s)) return { typ: 'wo', label: LABEL.wo };
   if (/noch ?mal|nochmals|nomal|nomol|nochmol|wiederhol/.test(s)) return { typ: 'nochmal', label: LABEL.nochmal };
   if (/zur[uü]ck|zurueck|zrugg|zruck/.test(s)) return { typ: 'zurueck', label: LABEL.zurueck };
@@ -2346,13 +2483,25 @@ function smBefehl(cmd, quelle) {
     return sage(['Zurück.', ...(v2 ? schrittSaetze(pl, v2, true, false) : [ANFANG_WEITER])]);
   }
   if (cmd.typ === 'wo') return sage(woSaetze(k, letzter));
-  if (cmd.typ === 'gehe') {
-    const r = cmd.intern ? cmd.n : reiheMitNr(pl.sch.m, cmd.n, P.r);
+  if (cmd.typ === 'maschen') return sage(maschenSaetze(pl, P));
+  if (cmd.typ === 'noch') return sage(nochSaetze(pl, P));
+  if (cmd.typ === 'vorschau') return sage(vorschauSaetze(pl, P));
+  if (cmd.typ === 'erklaer') return sage(erklaerSaetze(pl, letzter || schrittAb(pl, P)));
+  if (cmd.typ === 'hilfe') return sage([HILFE]);
+  if (cmd.typ === 'gehe' || cmd.typ === 'vorne') {
+    const hier = letzter ? letzter.r : Math.min(P.r, pl.R); // die Reihe, an der gerade gestrickt wird
+    const r = cmd.typ === 'vorne' || cmd.n === null ? hier : cmd.intern ? cmd.n : reiheMitNr(pl.sch.m, cmd.n, hier);
     if (!(r >= 1 && r <= pl.R)) return sage([nichtDa(pl)]);
+    // Eine Masche mitten in einem Ansage-Schritt: an den Anfang dieses Schritts, die Ansage nennt ihn
+    const rm = pl.reihen[r], ma = cmd.m === 'letzte' ? rm.total : cmd.m || 1;
+    if (rm.total && ma > rm.total) return sage([ZU_VIELE(pl)]);
+    let ks = 0;
+    for (const s of rm.schritte) if (rm.vor[s.a] < ma) ks = s.a;
+    const a = abschnittBei(pl, r);
     SM.letzter = null;
     SM.messung = null;
-    smPosSetzen(k, { r, k: 0 });
-    return sage([kopfSatz(pl, r), 'Sag Weiter.']);
+    smPosSetzen(k, { r, k: ks });
+    return sage([...(a && a !== abschnittBei(pl, hier) ? [`${a.name}.`] : []), kopfSatz(pl, r), ks ? abSatz(rm, ks) : 'Sag Weiter.']);
   }
   if (cmd.typ === 'pause') { SM.pause = true; SM.messung = null; return sage(['Pause. Sag Start, um weiterzumachen.']); }
 }
@@ -2410,9 +2559,12 @@ function htmlSteuerung(k, aktiv) {
       <button class="btn" data-act="sm-cmd" data-cmd="nochmal">Nochmal</button>
       <button class="btn" data-act="sm-cmd" data-cmd="zurueck">Zurück</button>
       <button class="btn" data-act="sm-cmd" data-cmd="wo">Wo bin ich?</button>
+      <button class="btn klein" data-act="sm-cmd" data-cmd="maschen">Wie viele Maschen?</button>
+      <button class="btn klein" data-act="sm-cmd" data-cmd="vorschau">Was kommt?</button>
+      <button class="btn klein" data-act="sm-cmd" data-cmd="erklaer">Erklär das</button>
     </div>
     <button id="sm-mic" class="btn wide sm-mic ${mk}" data-act="sm-mikro" ${SR ? '' : 'disabled'}>${esc(ml)}</button>
-    <p class="hint">Sprachbefehle: Start, Weiter, Nochmal, Zurück, Wo bin ich?, Pause, Gehe zu Reihe … Mit Tastatur oder Bluetooth-Fernbedienung: Leertaste oder Pfeil rechts = Weiter, Pfeil links = Zurück, Pfeil hoch = Nochmal.</p>
+    <p class="hint">Sprachbefehle: Start, Weiter, Nochmal, Zurück, Wo bin ich?, Wie viele Maschen sollte ich haben?, Wie viele noch?, Was kommt?, Erklär das, Reihe von vorne, Springe auf Reihe 12, Masche 40 (oder Randmasche), Pause, Hilfe. Mit Tastatur oder Bluetooth-Fernbedienung: Leertaste oder Pfeil rechts = Weiter, Pfeil links = Zurück, Pfeil hoch = Nochmal.</p>
   </section>`;
 }
 function htmlVorbereiten(k) {
@@ -2601,7 +2753,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Nur für lokale Tests mit nachgebautem Abgleich: Innereien zum Prüfen freigeben.
-if (window.__strickSyncMock) window.__strickTest = { ANSAGE, strickPlan, alleSaetze, schrittSaetze, kopfSatz, rumpfSatz, nrVon, reiheMitNr, leseSchrift, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, SM, PREP, S };
+if (window.__strickSyncMock) window.__strickTest = { ANSAGE, strickPlan, alleSaetze, schrittSaetze, kopfSatz, rumpfSatz, nrVon, reiheMitNr, leseSchrift, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, maschenAuf, maschenSaetze, nochSaetze, vorschauSaetze, erklaerSaetze, SM, PREP, S };
 
 checkUpdate();
 start();
