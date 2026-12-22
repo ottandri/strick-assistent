@@ -58,7 +58,6 @@
   .notice.ok { background: var(--ok-soft); color: var(--ok); }
   .notice .actions { justify-content: flex-start; }
   .hint { font-size: 13px; color: var(--muted); font-weight: 400; }
-  .laden { text-align: center; margin: 18px 0 0; }
   .empty { text-align: center; color: var(--muted); padding: 8px 10px 0; }
 
   /* Projekt-Kacheln */
@@ -287,7 +286,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's16';
+const VERSION = 's17';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -1239,8 +1238,7 @@ function htmlStart() {
     h += `<a class="tile" href="#/p/${encodeURIComponent(pid)}">${bildHtml(p, 'img')}
       <div class="body"><div class="name">${esc(p.name)}</div>${balken(f)}<div class="sub">${sub}</div></div></a>`;
   }
-  h += `<button class="tile add" data-act="projekt-neu"><span>+</span>Neues Projekt</button></section>
-    <p class="laden"><label class="btn small filebtn">Projekt aus Datei laden<input type="file" id="projektdatei" accept=".json,application/json"></label></p>`;
+  h += `<button class="tile add" data-act="projekt-neu"><span>+</span>Neues Projekt</button></section>`;
   return `<main>${h}</main>`;
 }
 
@@ -1655,28 +1653,6 @@ function dlgProjekt(pid) {
       aendern({ [pid]: null });
     });
   });
-}
-
-// Projekt aus Datei laden (seit s16): legt ein ganzes Projekt mit Teilen, Stand und Strickschriften an, z. B. im Chat vorbereitet.
-// Die Datei ist JSON: { "format": "strick-projekt", "projekt": { name, …, teile: { t1: { name, reihenfolge, schrift, stand: { s1: … } } } } }.
-// Es entsteht immer ein neues Projekt, bestehende bleiben unberührt.
-async function projektLaden(datei) {
-  let d = null;
-  if (datei.size <= 5e6) try { d = JSON.parse((await datei.text()).replace(/^\uFEFF/, '')); } catch (e) {}
-  if (!istObj(d) || d.format !== 'strick-projekt' || !istObj(d.projekt)) { melde('Das ist keine Projektdatei des Strick-Assistenten.', 'err'); return; }
-  const now = Date.now(), p = normProjekt(d.projekt), teile = {};
-  const liste = Object.values(p.teile).sort((a, b) => a.reihenfolge - b.reihenfolge);
-  for (const [i, t] of liste.entries()) {
-    if (t.schrift) try { t.reihenGesamt = schriftPruefen(t, t.schrift).m.reihen; t.muster = null; } catch (e) { melde(`Nicht geladen, die Strickschrift von «${t.name}» ist nicht lesbar: ${e.message}`, 'err'); return; }
-    const stand = {};
-    for (const { key } of instanzen(t)) if (istObj(t.stand[key])) stand[key] = { ...normStand(t.stand[key]), geaendert: now };
-    teile[neueId() + i] = { ...t, stand, reihenfolge: now + i };
-  }
-  if (Object.values(S.projekte).some(x => x.name === p.name) && !confirm(`Ein Projekt «${p.name}» gibt es schon. Trotzdem ein zweites anlegen?`)) return;
-  const id = neueId();
-  if (!aendern({ [id]: ohneLeere({ ...p, teile, erstellt: now, geaendert: now }) })) return;
-  location.hash = '#/p/' + encodeURIComponent(id);
-  melde(`Projekt «${p.name}» mit ${liste.length === 1 ? '1 Teil' : `${liste.length} Teilen`} angelegt.`);
 }
 
 function dlgTeil(pid, tid) {
@@ -3382,7 +3358,6 @@ document.addEventListener('keydown', e => {
 // ---------- Ereignisse ----------
 document.addEventListener('change', e => {
   if (e.target.name === 'rrAnsicht' && e.target.closest('#app')) nutzerAendern({ 'einstellungen/rueckreihen': e.target.value === 'vorne' ? 'vorne' : 'gestrickt' });
-  if (e.target.id === 'projektdatei' && e.target.files && e.target.files[0]) { const datei = e.target.files[0]; projektLaden(datei).finally(() => { e.target.value = ''; }); }
 });
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
