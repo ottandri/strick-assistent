@@ -210,6 +210,44 @@
   .legende .sy.breit { width: 64px; }
   .legende .sy svg { width: 100%; height: 70%; }
   details.card > summary { font-weight: 700; cursor: pointer; }
+  /* Raster-Editor */
+  a.linkbtn { text-decoration: none; display: inline-block; }
+  #ed summary { cursor: pointer; padding: 6px 0; }
+  .edwerk, .edreihe { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .edwerk .btn { min-width: 44px; padding: 0 12px; }
+  .edwrap { overflow: auto; max-height: min(46vh, 620px); position: relative; border: 1px solid var(--border); border-radius: 8px; background: var(--bg); touch-action: pan-x pan-y; }
+  @media (min-width: 700px) { .edwrap { max-height: min(60vh, 620px); } }
+  .edwrap:focus-visible { outline: 2px solid var(--accent); }
+  .edg { --k: 26px; width: max-content; min-width: 100%; padding-bottom: 1px; user-select: none; -webkit-user-select: none; }
+  .edz { display: flex; gap: 1px; margin-top: 1px; width: max-content; }
+  .ez, .ezn, .ern { flex: none; height: var(--k); display: flex; align-items: center; justify-content: center; line-height: 1; }
+  .ez { width: calc(var(--n, 1) * (var(--k) + 1px) - 1px); background: var(--surface); box-shadow: 0 0 0 1px var(--border); font-size: calc(var(--k) * .52); cursor: pointer; }
+  .ez svg { width: 100%; height: 74%; pointer-events: none; }
+  .ez.leer { background: var(--chip); }
+  .ez.still, .ez.ber { color: var(--muted); }
+  .ez.ber { background: var(--bg); }
+  .ez.auff { background: #ffd54a; color: #2a1d00; }
+  .ez.sel { box-shadow: 0 0 0 2px var(--accent); position: relative; z-index: 1; }
+  .ezn { width: var(--k); font-size: 10px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ern { appearance: none; -webkit-appearance: none; border: 0; padding: 0; margin: 0; width: 33px; font: inherit; font-size: 11px; font-weight: 650; color: var(--muted); background: var(--surface); position: sticky; z-index: 2; cursor: pointer; }
+  .ern.l { left: 0; box-shadow: 1px 0 0 var(--border); }
+  .ern.r { right: 0; box-shadow: -1px 0 0 var(--border); }
+  .ern.ber { font-weight: 400; font-style: italic; }
+  .ern.auff { background: #ffd54a; color: #2a1d00; }
+  .ern.sel { background: var(--accent); color: var(--accent-text); }
+  .edkopf { position: sticky; top: 0; z-index: 3; margin: 0; background: var(--surface); box-shadow: 0 1px 0 var(--border); }
+  .edkopf .ezn, .edkopf .ern { height: 18px; }
+  .edabs { font-size: 12px; color: var(--accent); font-weight: 650; padding: 3px 0 5px; }
+  .edabs span { position: sticky; left: 40px; display: inline-block; max-width: min(560px, calc(100vw - 130px)); }
+  .palette { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+  .pal { appearance: none; -webkit-appearance: none; border: 1px solid var(--border); background: var(--bg); color: inherit; font: inherit; font-size: 13px; line-height: 1.2; text-align: left;
+    border-radius: 10px; min-height: 48px; padding: 6px 8px; display: flex; align-items: center; gap: 8px; cursor: pointer; touch-action: manipulation; }
+  .pal.an { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
+  .psy { flex: none; min-width: 26px; height: 26px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1; }
+  .psy.leer { background: var(--chip); }
+  .psy svg { width: 100%; height: 72%; }
+  .edwas { display: flex; align-items: center; gap: 10px; margin: 0; }
+  .edsag { margin: 4px 0; padding-left: 22px; font-size: 14px; line-height: 1.45; }
   /* Sprachbox (Ideen) und Listen mit Löschknopf */
   #app { padding-bottom: 70px; }
   .fab {
@@ -248,7 +286,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's14';
+const VERSION = 's15';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -444,6 +482,7 @@ function wo(t, st) {
 //   b    = Kästchen in der Strickschrift = Maschen, die danach auf der rechten Nadel liegen (ausser aus ist gesetzt)
 //   aus  = Maschen danach, wenn es weniger sind als Kästchen (Zopf mit Abnahme)
 //   bild = wie die entstandenen Maschen von vorne aussehen (daraus werden nicht gezeichnete Rückreihen berechnet)
+//   vorn = nur Zöpfe: [erstes Kästchen, Anzahl, Art] der Maschen vor dem Kreuzen, die danach vorne liegen (für die Prüfung, seit s15)
 //   rr   = was in einer Rückreihe zu tun ist (flach gestrickt, die Reihe wird von links nach rechts gelesen)
 //   zus  = gleiche Zeichen nacheinander zusammenfassen ("3 rechts")
 //   kurz = Erklärung für die Ansicht "wie gestrickt" (dort zeigt jedes Kästchen, was zu tun ist); sonst gilt erkl
@@ -459,8 +498,8 @@ const ZEICHEN = {
   ssk:   { w: 2, b: 1, bild: ['re'], rr: 'ssp',   zus: true, sym: '╲', erkl: '2 Maschen rechts überzogen zusammenstricken: 1 Masche abheben, 1 rechts, die abgehobene darüberziehen', sag: n => (n === 1 ? '2 überzogen zusammen' : `${n}-mal 2 überzogen zusammen`) },
   p2tog: { w: 2, b: 1, bild: ['li'], rr: 'k2tog', zus: true, sym: '╱•', erkl: '2 Maschen links zusammenstricken', sag: n => (n === 1 ? '2 links zusammen' : `${n}-mal 2 links zusammen`) },
   ssp:   { w: 2, b: 1, bild: ['li'], rr: 'ssk',   zus: true, sym: '╲•', erkl: '2 Maschen links verschränkt zusammenstricken', sag: n => (n === 1 ? '2 links verschränkt zusammen' : `${n}-mal 2 links verschränkt zusammen`) },
-  C6R:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6R', zus: false, sym: 'zopf-r', erkl: 'Zopf nach rechts: 3 Maschen auf eine Hilfsnadel hinter die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach rechts verkreuzen' },
-  C6L:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6L', zus: false, sym: 'zopf-l', erkl: 'Zopf nach links: 3 Maschen auf eine Hilfsnadel vor die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach links verkreuzen' },
+  C6R:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6R', vorn: [0, 3, 're'], zus: false, sym: 'zopf-r', erkl: 'Zopf nach rechts: 3 Maschen auf eine Hilfsnadel hinter die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach rechts verkreuzen' },
+  C6L:   { w: 6, b: 6, bild: Array(6).fill('re'), rr: 'C6L', vorn: [3, 3, 're'], zus: false, sym: 'zopf-l', erkl: 'Zopf nach links: 3 Maschen auf eine Hilfsnadel vor die Arbeit legen, 3 rechts, dann die 3 Maschen der Hilfsnadel rechts', sag: () => 'Zopf: 6 Maschen nach links verkreuzen' },
   // Abketten (seit s10): verbraucht 1 Masche, in der Reihe danach ist dort keine mehr (bild x). Wie die Masche
   // erscheint: ab = rechte Masche (in Rückreihen links abketten), abl = linke Masche. Die Ansage fasst eine Folge
   // zusammen und nennt die Masche, die danach auf der rechten Nadel bleibt (sie ist schon gestrickt), siehe rumpfSatz.
@@ -477,6 +516,7 @@ const ZEICHEN = {
   _RM:   { w: 0, b: 1, bild: ['_RM'], rr: '_RM', leer: true, still: true, sym: 'R', erkl: 'stillgelegte Randmasche' },
   x:     { w: 0, b: 1, bild: ['x'], rr: 'x', leer: true, sym: '', erkl: 'keine Masche, überspringen' }
 };
+const ZEICHEN_BASIS = Object.keys(ZEICHEN); // ohne die allgemeinen Zöpfe, die unten dazukommen
 // Zöpfe allgemein (seit s9, für eingefügte Strickschriften): "Z:3v:2li:3re" heisst 3 Maschen auf eine Hilfsnadel
 // vor (v) oder hinter (h) die Arbeit, 2 links, dann die 3 Maschen der Hilfsnadel rechts. Die zuerst gestrickten
 // Maschen liegen danach rechts, die der Hilfsnadel links (bild, von links nach rechts). vorher = wie die Maschen
@@ -496,7 +536,7 @@ function zeichen(k) {
   const hilfs = abn ? (n > 2 ? `${n - 2} ${artWort(h)} und ` : '') + `2 ${artWort(h)} zusammen` : `${n} ${artWort(h)}`;
   const Z = {
     w: n + j, b: n + j, bild: [...Array(n).fill(h), ...Array(j).fill(a)], vorher: [...Array(j).fill(a), ...Array(n).fill(h)],
-    rr: k, zus: false, satz: true, sym: vor ? 'zopf-v' : 'zopf-h',
+    vorn: vor ? [j, n, h] : [0, j, a], rr: k, zus: false, satz: true, sym: vor ? 'zopf-v' : 'zopf-h',
     erkl: `Zopf: ${n === 1 ? '1 Masche' : `${n} Maschen`} auf eine Hilfsnadel ${wo} die Arbeit legen, ${j} ${artWort(a)}, dann ${n === 1 ? 'die Masche' : `die ${n} Maschen`} der Hilfsnadel ${artWort(h)}`,
     sag: () => `Zopf: ${n} ${wo}, ${j} ${artWort(a)}, dann ${hilfs}`
   };
@@ -644,7 +684,10 @@ function reiheMitNr(m, n, beiR) {
 
 const schriftCache = new Map();
 function schriftZeilen(id, m) {
-  if (schriftCache.has(id)) return schriftCache.get(id);
+  if (!schriftCache.has(id)) schriftCache.set(id, schriftRechnen(id, m));
+  return schriftCache.get(id);
+}
+function schriftRechnen(id, m) {
   if (!m) throw new Error('Unbekannte Strickschrift');
   const lies = (spec, r) => {
     const felder = [];
@@ -674,9 +717,7 @@ function schriftZeilen(id, m) {
     zeilen.pop();
     m.reihen = zeilen.length - 1;
   }
-  const out = { id, m, zeilen };
-  schriftCache.set(id, out);
-  return out;
+  return { id, m, zeilen };
 }
 
 // Strickplan eines Teils: jede Reihe in Strickreihenfolge, aufgeteilt in Ansage-Schritte (Variante A).
@@ -685,8 +726,10 @@ function strickPlan(t) {
   const q = musterVon(t);
   if (!q) throw new Error('Dieses Teil hat keine Strickschrift');
   const key = `${q.id}|${t.art}|${t.x}`;
-  if (planCache.has(key)) return planCache.get(key);
-  const sch = schriftZeilen(q.id, q.m);
+  if (!planCache.has(key)) planCache.set(key, planRechnen(key, schriftZeilen(q.id, q.m), t));
+  return planCache.get(key);
+}
+function planRechnen(key, sch, t) {
   const pl = { key, sch, R: sch.m.reihen, art: t.art, x: t.x, reihen: [null] };
   for (let r = 1; r <= pl.R; r++) {
     const rueck = t.art !== 'rund' && r % 2 === 0;
@@ -740,7 +783,6 @@ function strickPlan(t) {
     const still = sch.zeilen[r].felder.filter(f => ZEICHEN[f.z].still).length;
     pl.reihen.push({ r, rueck, e, vor, total: vor[e.length], schritte, still });
   }
-  planCache.set(key, pl);
   return pl;
 }
 // Position P = { r: Reihe, k: Einheit, an der der nächste Schritt beginnt }. r = R + 1 heisst: Strickschrift fertig.
@@ -1137,6 +1179,7 @@ async function start() {
 function route() {
   const [a, b, c, d] = location.hash.replace(/^#\/?/, '').split('/');
   if (a === 's' && b && c && (d === 's1' || d === 's2')) return { seite: 'stricken', pid: decodeURIComponent(b), tid: decodeURIComponent(c), s: d };
+  if (a === 'e' && b && c) return { seite: 'editor', pid: decodeURIComponent(b), tid: decodeURIComponent(c) };
   if (a === 'p' && b) return { seite: 'projekt', pid: decodeURIComponent(b) };
   if (a === 'einstellungen') return { seite: 'einstellungen' };
   return { seite: 'start' };
@@ -1225,6 +1268,8 @@ function htmlProjekt(pid) {
     const q = musterSicher(t);
     h += `<div class="meta"><span>Ansage: ${t.x} M</span>${hatSchrift(t) ? `<span>${q ? esc(q.m.name) : 'Strickschrift fehlerhaft'}</span>` : ''}${t.nadeln ? `<span>Nadeln: ${esc(t.nadeln)}</span>` : ''}
       <button class="linkbtn" data-act="schrift-einfuegen" data-pid="${esc(pid)}" data-tid="${esc(tid)}">Strickschrift einfügen</button>
+      ${hatSchrift(t) ? `<a class="linkbtn" href="#/e/${encodeURIComponent(pid)}/${encodeURIComponent(tid)}">Raster bearbeiten${LS.get(K_ENTWURF + `${pid}/${tid}`) ? ' (Entwurf offen)' : ''}</a>`
+        : `<button class="linkbtn" data-act="schrift-neu" data-pid="${esc(pid)}" data-tid="${esc(tid)}">Strickschrift zeichnen${LS.get(K_ENTWURF + `${pid}/${tid}`) ? ' (Entwurf offen)' : ''}</button>`}
       <button class="linkbtn" data-act="teil-bearbeiten" data-pid="${esc(pid)}" data-tid="${esc(tid)}">Bearbeiten</button></div></article>`;
   }
   h += `<button class="tile add part" data-act="teil-neu" data-pid="${esc(pid)}"><span>+</span>Teil hinzufügen</button></section>`;
@@ -1314,13 +1359,24 @@ function render() {
   const r = route();
   const smKey = r.seite === 'stricken' && S.modus !== 'anmelden' ? `${r.pid}/${r.tid}/${r.s}` : null;
   if (SM.key && SM.key !== smKey) smBeenden();
+  const edTeilDa = r.seite === 'editor' && S.modus !== 'anmelden' && S.projekte[r.pid] && S.projekte[r.pid].teile[r.tid];
+  if (!edTeilDa) ED.key = null;
   renderIdeeBtn();
   if (S.modus === 'anmelden') { app.innerHTML = htmlAnmelden(); bindAnmelden(); return; }
   if (smKey) { SM.key = smKey; app.innerHTML = htmlStricken(); bindStricken(); }
+  else if (edTeilDa) {
+    // Ein Abgleich von einem anderen Gerät darf die offene Bearbeitung nicht neu aufbauen
+    if (ED.key === `${r.pid}/${r.tid}` && $('#ed')) { renderStatus(); return; }
+    let fehler = 'Dieses Teil hat noch keine Strickschrift.';
+    try { if (edOeffnen(r.pid, r.tid)) { app.innerHTML = htmlEditor(edTeilDa); bindEditor(); return; } }
+    catch (e) { fehler = `Die Strickschrift lässt sich nicht lesen: ${e.message}`; }
+    ED.key = null;
+    app.innerHTML = `<main>${kopf('Raster', '#/p/' + encodeURIComponent(r.pid))}<div class="notice err">${esc(fehler)}</div></main>`;
+  }
   else if (r.seite === 'einstellungen') { app.innerHTML = htmlEinstellungen(); bindEinstellungen(); }
   else if (r.seite === 'projekt' && S.projekte[r.pid]) app.innerHTML = htmlProjekt(r.pid);
-  else if (r.seite === 'projekt' && S.modus === 'start') app.innerHTML = `<main>${kopf('Strick-Assistent', '#/')}<p class="empty">Lädt …</p></main>`;
-  else if (r.seite === 'projekt') app.innerHTML = `<main>${kopf('Nicht gefunden', '#/')}<p class="empty">Dieses Projekt gibt es nicht mehr.</p></main>`;
+  else if ((r.seite === 'projekt' || r.seite === 'editor') && S.modus === 'start') app.innerHTML = `<main>${kopf('Strick-Assistent', '#/')}<p class="empty">Lädt …</p></main>`;
+  else if (r.seite === 'projekt' || r.seite === 'editor') app.innerHTML = `<main>${kopf('Nicht gefunden', '#/')}<p class="empty">${r.seite === 'editor' && S.projekte[r.pid] ? 'Dieses Teil' : 'Dieses Projekt'} gibt es nicht mehr.</p></main>`;
   else app.innerHTML = htmlStart();
 }
 
@@ -1362,9 +1418,11 @@ function bindAnmelden() {
   });
 }
 async function abmelden() {
-  if (!confirm('Abmelden? Auf diesem Gerät erscheinen deine Projekte erst nach der nächsten Anmeldung wieder.')) return;
+  const entwuerfe = Object.keys(localStorage).filter(k => k.startsWith(K_ENTWURF));
+  if (!confirm('Abmelden? Auf diesem Gerät erscheinen deine Projekte erst nach der nächsten Anmeldung wieder.' + (entwuerfe.length ? ' Nicht gespeicherte Änderungen aus dem Raster-Editor gehen verloren.' : ''))) return;
   const uid = S.user && S.user.uid;
   if (uid) { LS.del(kCache(uid)); LS.del(kNutzer(uid)); }
+  entwuerfe.forEach(LS.del);
   LS.del(K_LETZTER);
   try { await sync.signOut(); } catch (e) { melde('Abmelden hat nicht geklappt.', 'err'); }
 }
@@ -1750,7 +1808,7 @@ function dlgSchrift(pid, tid) {
     });
     strickPlan({ ...t, schrift: text }); // findet auch, was erst beim Ansagen stört (Abketten, offene Maschen, leere Reihen)
     const gez = sch.zeilen.filter(z => z && !z.berechnet).length;
-    return { m, gez };
+    return { m, gez, pr: pruefeSchrift(sch, edModell(text).geprueft) };
   };
   oeffneDialog(inhalt, form => {
     const text = form.text.value.replace(/\s+$/, '');
@@ -1771,12 +1829,12 @@ function dlgSchrift(pid, tid) {
       box.hidden = !text;
       if (!text) return;
       try {
-        const { m, gez } = pruefe(form.text.value.replace(/\s+$/, ''));
+        const { m, gez, pr } = pruefe(form.text.value.replace(/\s+$/, ''));
         const ab = m.abschnitte.map(a => `«${a.name}»`).join(', ');
         const rgez = Object.keys(m.zeilen).filter(r => r % 2 === 0).length;
         const rueck = !m.nurHinreihen ? '' : rgez ? `, davon ${rgez === 1 ? '1 Rückreihe' : `${rgez} Rückreihen`}; die übrigen Rückreihen berechnet die App` : ', die Rückreihen berechnet die App';
         box.className = 'notice ok';
-        box.textContent = `Lesbar: «${m.name}», ${m.breite} Kästchen breit, ${m.reihen === 1 ? '1 Reihe' : `${m.reihen} Reihen`} (${gez} gezeichnet${rueck})${ab ? `. Abschnitte: ${ab}` : ''}.`;
+        box.textContent = `Lesbar: «${m.name}», ${m.breite} Kästchen breit, ${m.reihen === 1 ? '1 Reihe' : `${m.reihen} Reihen`} (${gez} gezeichnet${rueck})${ab ? `. Abschnitte: ${ab}` : ''}.${pr.liste.length ? ` ${pruefText(pr)}: nach dem Speichern unter «Raster bearbeiten» ansehen.` : ''}`;
       } catch (e) {
         box.className = 'notice err';
         box.textContent = 'Noch nicht lesbar: ' + e.message;
@@ -2634,7 +2692,7 @@ function htmlSchrift(k, aktiv) {
   const ab = sch.m.abschnitte || [];
   if (ab.length) h += `<p class="hint">${ab.map((a, i) => `${W} ${nrVon(pl, a.ab)}–${nrVon(pl, ab[i + 1] ? ab[i + 1].ab - 1 : pl.R)}: ${esc(a.name)}${a.nadel ? ', Nadel ' + esc(a.nadel) : ''}`).join(' · ')}</p>`;
   if (sch.m.nurHinreihen) h += `<p class="hint">Gezeichnet sind nur die ${pl.art === 'rund' ? 'ungeraden Runden' : 'Hinreihen'}. Die übrigen (graue Nummern) berechnet die App: Maschen stricken, wie sie erscheinen.</p>`;
-  h += `<p class="hint">Gelesen wird von unten nach oben, ${pl.art === 'rund' ? 'jede Runde von rechts nach links' : 'Hinreihen von rechts nach links, Rückreihen von links nach rechts'}. Tippe auf eine Nummer, um dorthin zu springen.</p></section>`;
+  h += `<p class="hint">Gelesen wird von unten nach oben, ${pl.art === 'rund' ? 'jede Runde von rechts nach links' : 'Hinreihen von rechts nach links, Rückreihen von links nach rechts'}. Tippe auf eine Nummer, um dorthin zu springen. Stimmt ein Kästchen nicht? <a class="linkbtn" href="#/e/${encodeURIComponent(k.pid)}/${encodeURIComponent(k.tid)}">Raster bearbeiten</a></p></section>`;
   return h;
 }
 function htmlStricken() {
@@ -2690,6 +2748,612 @@ document.addEventListener('keydown', e => {
   if (!e.repeat) smBefehl({ typ, label: LABEL[typ] }, 'taste');
 });
 
+// ---------- Raster-Editor und Prüfansicht (seit s15) ----------
+// Bearbeitet wird ein Modell der Strickschrift (Zeilen als Listen von Zeichen). Nach jeder Änderung entsteht daraus wieder
+// der Text, den leseSchrift liest: Was der Editor zeigt, ist also immer genau das, was später gespeichert und gestrickt wird.
+// Kommentare bleiben bei ihrer Reihe. "# geprüft: 29/5" merkt sich vom Nutzer bestätigte Auffälligkeiten (Reihe/Kästchen von
+// links, 0 = ganze Reihe), als Kommentar, damit auch ältere Fassungen der App die Strickschrift lesen können.
+const K_ENTWURF = 'strick-entwurf:', ED_FENSTER = 110, ED_GROESSEN = [16, 20, 26, 34];
+const ED = { key: null };
+const GEPRUEFT = /^#\s*geprüft:\s*(.*)$/i;
+const edEntpacken = spec => spec.trim().split(/\s+/).flatMap(tok => { const [k, n] = tok.split('*'); return Array(n === undefined ? 1 : Number(n)).fill(k); });
+function edPacken(zs) {
+  const out = [];
+  for (let i = 0; i < zs.length;) {
+    let n = 1;
+    while (zeichen(zs[i]).b === 1 && zs[i + n] === zs[i]) n++;
+    out.push(n > 1 ? `${zs[i]}*${n}` : zs[i]);
+    i += n;
+  }
+  return out.join(' ');
+}
+const nachZahl = (a, b) => a - b;
+function edModell(text) {
+  const m = leseSchrift(text);
+  const M = { name: m.name, breite: m.breite, fest: /^\s*reihen\s*:/im.test(text), reihen: m.reihen, nurHinreihen: m.nurHinreihen,
+    abschnitte: m.abschnitte, hinweise: m.hinweise, geprueft: new Set(), kopf: [], fuss: [], komm: {}, zeilen: {} };
+  let offen = [];
+  for (const roh of String(text).split(/\r?\n/)) {
+    const z = roh.trim(), g = GEPRUEFT.exec(z), x = /^(?:reihe\s+)?(\d+)\s*:/i.exec(z);
+    if (g) g[1].split(/\s+/).forEach(p => { if (/^\d+\/\d+$/.test(p)) M.geprueft.add(p); });
+    else if (z.startsWith('#')) offen.push(z);
+    else if (x) { if (offen.length) M.komm[Number(x[1])] = offen; offen = []; }
+    else if (z) { M.kopf.push(...offen); offen = []; }
+  }
+  M.fuss = offen;
+  for (const [r, spec] of Object.entries(m.zeilen)) M.zeilen[r] = edEntpacken(spec);
+  return M;
+}
+function edText(M) {
+  const out = [...M.kopf, `Name: ${M.name}`, `Breite: ${M.breite}`], nummern = o => Object.keys(o).map(Number).sort(nachZahl);
+  if (M.fest) out.push(`Reihen: ${M.reihen}`);
+  if (M.nurHinreihen) out.push('Nur Hinreihen');
+  for (const a of M.abschnitte) out.push(`Abschnitt ${a.ab}: ${a.name}${a.nr ? ` | Reihe ${a.nr}` : ''}${a.nadel ? ` | Nadel ${a.nadel}` : ''}`);
+  for (const r of nummern(M.hinweise)) out.push(`Hinweis ${r}: ${M.hinweise[r]}`);
+  if (M.geprueft.size) out.push('# geprüft: ' + [...M.geprueft].sort((a, b) => parseInt(a) - parseInt(b) || a.split('/')[1] - b.split('/')[1]).join(' '));
+  for (const r of nummern(M.zeilen)) out.push(...(M.komm[r] || []), `${r}: ${edPacken(M.zeilen[r])}`);
+  return [...out, ...M.fuss].join('\n');
+}
+const musterText = m => edText({ hinweise: {}, abschnitte: [], ...m, fest: true, geprueft: new Set(), kopf: [], fuss: [], komm: {},
+  zeilen: Object.fromEntries(Object.entries(m.zeilen).map(([r, spec]) => [r, edEntpacken(spec)])) });
+
+// Prüfung mit Strick-Logik. Gezeichnete Reihen werden mit dem verglichen, was nach der Reihe davor auf der Nadel liegt:
+//   Anzahl: braucht die Reihe so viele Maschen, wie da sind?
+//   Zöpfe:  die Maschen, die vorne liegen, müssen in der Reihe davor rechte Maschen sein.
+//           Die hinteren wechseln in richtigen Mustern oft zwischen rechts und links, sie werden darum nicht verglichen.
+//           Nicht prüfbar: vor oder hinter die Arbeit bei Zöpfen aus lauter rechten Maschen, beides geht auf
+//   Art:    ausserhalb von Zöpfen liegt über einer rechten Masche meist wieder eine rechte (nicht am Beginn eines Abschnitts).
+//           Wechselt ein Muster ständig (Perlmuster), wäre fast alles auffällig, dann bleibt dieser Teil weg.
+// Auffällig heisst nicht falsch: Der Nutzer entscheidet und kann eine Stelle als richtig bestätigen.
+function pruefeSchrift(sch, geprueft = new Set()) {
+  const m = sch.m, starts = new Set((m.abschnitte || []).map(a => a.ab)), liste = [], arten = [];
+  const wort = a => (a === 're' ? 'rechte' : 'linke');
+  const art = z => ({ re: 're', rv: 're', ab: 're', _re: 're', li: 'li', lv: 'li', abl: 'li', _li: 'li' })[z] || null;
+  let verglichen = 0, gezeichnet = 0, zoepfe = 0, min = Infinity, max = 0;
+  for (let r = 1; r <= m.reihen; r++) {
+    const z = sch.zeilen[r];
+    if (z.berechnet) continue;
+    gezeichnet++;
+    const braucht = z.felder.reduce((n, f) => n + (ZEICHEN[f.z].still ? 1 : ZEICHEN[f.z].w), 0);
+    const dran = z.felder.reduce((n, f) => n + ZEICHEN[f.z].w, 0);
+    if (dran) { min = Math.min(min, dran); max = Math.max(max, dran); }
+    zoepfe += z.felder.filter(f => ZEICHEN[f.z].vorn).length;
+    if (r === 1) continue;
+    const alt = [];
+    for (const f of sch.zeilen[r - 1].felder) ZEICHEN[f.z].bild.forEach((a, j) => { alt[f.c + j] = a; });
+    const da = alt.filter(a => a !== 'x').length, gleich = braucht === da;
+    if (!gleich) liste.push({ r, c: 0, text: `Diese Reihe braucht ${braucht} Maschen, nach der Reihe davor liegen aber ${da} auf der Nadel.` });
+    for (const f of z.felder) {
+      const Z = ZEICHEN[f.z], c = f.c + 1;
+      if (Z.vorn) {
+        const [von, n, a] = Z.vorn, davor = Z.vorher || Z.bild, vorne = j => j >= von && j < von + n;
+        if (a === 're' && alt.slice(f.c + von, f.c + von + n).some(x => art(x) !== 're')) liste.push({ r, c, text: `Der Zopf trifft nicht auf ${n} rechte Maschen: In der Reihe darunter liegen dort nicht nur rechte. Vielleicht ist er verschoben oder «vor» und «hinter» sind vertauscht.` });
+        else if (a === 'li' && davor.every((x, j) => vorne(j) || x === 're')) liste.push({ r, c, text: 'Bei diesem Zopf liegen die linken Maschen vorne und die rechten hinten. Meist ist es umgekehrt: Stimmt «vor» oder «hinter»?' });
+        continue;
+      }
+      if (!gleich && f.z === 'x' && alt[f.c] !== 'x') { liste.push({ r, c, text: 'Hier liegt nach der Reihe davor noch eine Masche, gezeichnet ist keine.' }); continue; }
+      if (!gleich && Z.w && Z.b === 1 && alt[f.c] === 'x') { liste.push({ r, c, text: 'Hier liegt nach der Reihe davor keine Masche mehr, gezeichnet ist eine.' }); continue; }
+      const neu = art(f.z), vor = art(alt[f.c]);
+      if (!neu || !vor || starts.has(r)) continue;
+      verglichen++;
+      if (neu !== vor) arten.push({ r, c, text: `Hier liegt von der Reihe darunter eine ${wort(vor)} Masche, gezeichnet ist eine ${wort(neu)}. Vielleicht stimmt eine der beiden Reihen nicht.` });
+    }
+  }
+  const wechselhaft = arten.length > Math.max(12, verglichen * 0.12);
+  const alle = (wechselhaft ? liste : liste.concat(arten)).filter(x => !geprueft.has(`${x.r}/${x.c}`)).sort((a, b) => a.r - b.r || (a.c && b.c ? b.c - a.c : a.c - b.c));
+  return { liste: alle, wechselhaft, gezeichnet, zoepfe, min: max ? min : 0, max };
+}
+const pruefText = pr => (pr.liste.length ? `${pr.liste.length === 1 ? '1 auffällige Stelle' : `${pr.liste.length} auffällige Stellen`}` : 'Keine Auffälligkeiten');
+
+// ---------- Raster-Editor: Zustand ----------
+const edTeil = () => (S.projekte[ED.pid] && S.projekte[ED.pid].teile[ED.tid]) || null;
+function edOeffnen(pid, tid) {
+  const t = S.projekte[pid].teile[tid], key = `${pid}/${tid}`;
+  const original = t.schrift || (MUSTER[t.muster] ? musterText(MUSTER[t.muster]) : '');
+  const en = LS.get(K_ENTWURF + key);
+  const lade = text => { schriftRechnen('ed', leseSchrift(text)); return edModell(text); };
+  let M = null, entwurf = null;
+  if (en && en.text) { try { M = lade(en.text); entwurf = en; } catch (e) { LS.del(K_ENTWURF + key); } }
+  if (!M) { if (!original) return false; M = lade(original); }
+  const altR = original ? schriftRechnen('ed', leseSchrift(original)).m.reihen : 0;
+  const passt = !entwurf || entwurf.basis === textId(original); // sonst wurde die gespeicherte Fassung inzwischen geändert
+  Object.assign(ED, { key, pid, tid, M, basis: t.schrift || '', original, altR, herkGut: passt && !!original, entwurf: entwurf && original ? { zeit: entwurf.zeit, passt } : null,
+    herk: entwurf && Array.isArray(entwurf.herk) ? entwurf.herk : Array.from({ length: altR + 1 }, (_, i) => i),
+    start: original ? edText(edModell(original)) : '', sel: null, undo: [], redo: [], pinsel: false, pinselZ: null, rueck: false, fen: null, extra: new Set(), auf: {}, html: new Map(), k: null });
+  edRechnen();
+  return true;
+}
+function edRechnen() {
+  ED.sch = schriftRechnen('ed', leseSchrift(edText(ED.M)));
+  ED.fehler = '';
+  ED.pl = null;
+  try { ED.pl = planRechnen('ed', ED.sch, edTeil()); } catch (e) { ED.fehler = e.message; }
+  ED.pr = pruefeSchrift(ED.sch, ED.M.geprueft);
+  ED.flag = new Map(ED.pr.liste.map(x => [`${x.r}/${x.c}`, x]));
+}
+const edBild = () => ({ text: edText(ED.M), herk: ED.herk.slice(), sel: ED.sel && { ...ED.sel } });
+function edSetzen(b) { ED.M = edModell(b.text); ED.herk = b.herk.slice(); ED.sel = b.sel; edRechnen(); }
+const edGeaendert = () => edText(ED.M) !== ED.start;
+function edEntwurf() {
+  // Entwurf auf diesem Gerät: überlebt ein Neuladen der Seite, wird beim Speichern und beim Verwerfen gelöscht
+  if (!edGeaendert()) LS.del(K_ENTWURF + ED.key);
+  else if (!LS.set(K_ENTWURF + ED.key, { text: edText(ED.M), herk: ED.herk, basis: textId(ED.original), zeit: Date.now() }) && !ED.voll) {
+    ED.voll = true;
+    melde('Der Speicher dieses Browsers ist voll: Der Entwurf bleibt nur, solange diese Seite offen ist.', 'err');
+  }
+}
+// Eine Änderung, rückgängig machbar. Schlägt sie fehl, bleibt alles, wie es war.
+function edAendern(fn) {
+  const vorher = edBild();
+  try { fn(ED.M); edRechnen(); }
+  catch (e) { edSetzen(vorher); edZeigen(); melde(e.message, 'err'); return false; }
+  ED.undo.push(vorher);
+  if (ED.undo.length > 100) ED.undo.shift();
+  ED.redo = [];
+  edEntwurf();
+  edZeigen();
+  return true;
+}
+function edZurueck(von, nach) {
+  const b = von.pop();
+  if (!b) return;
+  nach.push(edBild());
+  edSetzen(b);
+  edEntwurf();
+  edZeigen();
+  if (ED.sel) edScrollZu(ED.sel.r, ED.sel.c, true);
+}
+
+// ---------- Raster-Editor: Änderungen ----------
+const edLos = k => { const Z = zeichen(k); return Z.b === 1 ? [k] : Z.vorher || Z.bild; }; // Zopf in einzelne Maschen, wie sie davor liegen
+function edToken(r, c) {
+  let s = 1;
+  for (const f of ED.sch.zeilen[r].felder) { if (c < s + f.b) return { z: f.z, s, b: f.b }; s += f.b; }
+  return null;
+}
+function edErsetzt(zs, start, z) {
+  const b = zeichen(z).b, out = [];
+  let s = 1, drin = false;
+  for (const k of zs) {
+    const los = edLos(k), n = zeichen(k).b;
+    if (s + n <= start || s >= start + b) out.push(k);
+    else for (let j = 0; j < n; j++) {
+      if (s + j < start || s + j >= start + b) out.push(los[j]);
+      else if (!drin) { out.push(z); drin = true; }
+    }
+    s += n;
+  }
+  return out;
+}
+const edZopfZeichen = z => !!ZEICHEN[z].vorn;
+const edFlach = () => edTeil().art !== 'rund';
+function edSetze(r, c, z) {
+  if (ED.sch.zeilen[r].berechnet) { melde('Diese Rückreihe berechnet die App. Zum Ändern zuerst «Selbst zeichnen» wählen.', 'err'); return; }
+  const Z = zeichen(z), B = ED.M.breite, alt = edToken(r, c);
+  if (Z.vorn && edFlach() && r % 2 === 0) { melde('Zöpfe in Rückreihen kann die App noch nicht ansagen.', 'err'); return; }
+  if (Z.b > B) { melde('Dafür ist die Strickschrift zu schmal.', 'err'); return; }
+  const start = Math.min(Z.b > 1 && alt.b > 1 ? alt.s : c, B - Z.b + 1);
+  if (alt.z === z && alt.s === start) return;
+  edAendern(M => {
+    M.zeilen[r] = edErsetzt(M.zeilen[r], start, z);
+    for (let q = Math.min(start, alt.s); q < Math.max(start + Z.b, alt.s + alt.b); q++) M.geprueft.delete(`${r}/${q}`);
+    M.geprueft.delete(`${r}/0`);
+    ED.sel = { r, c: Z.b > 1 ? start : c };
+  });
+}
+// Verschieben heisst: mit dem Kästchen daneben tauschen. So geht nichts verloren, und zurückschieben ergibt wieder dasselbe.
+function edZopf(wie) {
+  const { r, c } = ED.sel, alt = edToken(r, c), d = wie === 'links' ? -1 : 1;
+  if (alt.b < 2) return;
+  if (wie === 'los') {
+    edAendern(M => { let s = 1; M.zeilen[r] = M.zeilen[r].flatMap(k => { const hier = s === alt.s; s += zeichen(k).b; return hier ? edLos(k) : [k]; }); });
+    return;
+  }
+  const neben = edToken(r, d < 0 ? alt.s - 1 : alt.s + alt.b);
+  if (!neben || neben.b > 1 || !['re', 'li', 'rv', 'lv'].includes(neben.z)) { melde(neben && neben.b > 1 ? 'Daneben liegt schon ein Zopf.' : 'Weiter lässt sich der Zopf nicht verschieben.', 'err'); return; }
+  edAendern(M => {
+    const zs = M.zeilen[r];
+    let s = 1, i = 0;
+    while (s < alt.s) s += zeichen(zs[i++]).b;
+    [zs[i], zs[i + d]] = [zs[i + d], zs[i]];
+    M.geprueft.delete(`${r}/${alt.s}`); M.geprueft.delete(`${r}/${neben.s}`);
+    ED.sel = { r, c: alt.s + d };
+  });
+}
+// Reihen verschieben: n > 0 fügt vor Reihe ab n Reihen ein, n < 0 löscht ab da. herk[neue Reihe] = Reihe in der gespeicherten
+// Fassung, damit beim Speichern der Stand des Teils auf derselben Reihe bleibt.
+// bleibt: Ein Abschnitt, der bei ab beginnt, beginnt danach bei der eingefügten Reihe
+function edSchieben(M, ab, n, bleibt) {
+  const R = ED.sch.m.reihen + n, um = r => (n > 0 ? (r >= ab ? r + n : r) : r < ab ? r : r < ab - n ? null : r + n);
+  const neu = o => Object.fromEntries(Object.entries(o).map(([r, v]) => [um(Number(r)), v]).filter(([r]) => r !== null));
+  M.zeilen = neu(M.zeilen); M.komm = neu(M.komm); M.hinweise = neu(M.hinweise);
+  M.geprueft = new Set([...M.geprueft].map(p => { const [r, c] = p.split('/'); return um(Number(r)) === null ? null : `${um(Number(r))}/${c}`; }).filter(Boolean));
+  const belegt = new Set(M.abschnitte.map(a => um(a.ab)).filter(r => r !== null));
+  M.abschnitte = M.abschnitte.map(a => ({ ...a, ab: bleibt && a.ab === ab ? ab : um(a.ab) ?? (belegt.has(ab) || ab > R ? null : ab) })).filter(a => a.ab !== null);
+  if (n > 0) ED.herk.splice(ab, 0, ...Array(n).fill(null)); else ED.herk.splice(ab, -n);
+  if (M.fest) M.reihen += n;
+}
+// Einzelne Reihen nur, wenn das keine Hin- mit Rückreihen vertauscht
+const edPaar = r => ED.M.nurHinreihen || ED.M.abschnitte.some(a => a.ab >= r && a.nr);
+const edLiegt = r => ED.sch.zeilen[r].felder.flatMap(f => ZEICHEN[f.z].bild).map(z => (z === 'offen' ? 're' : z));
+function edReiheNeu(wo) {
+  const r = ED.sel.r, n = edPaar(r) ? 2 : 1, R = ED.sch.m.reihen;
+  const ab = wo === 'unten' ? r : ED.M.nurHinreihen ? r + n : Math.min(r + n, R + 1);
+  const zs = ab > 1 ? edLiegt(Math.min(ab - 1, R)) : ED.M.zeilen[r].flatMap(edLos).map(z => (['li', 'rv', 'lv', 'RM', 'x', '_re', '_li', '_RM'].includes(z) ? z : z === 'abl' || z === 'p2tog' || z === 'ssp' ? 'li' : 're'));
+  edAendern(M => {
+    edSchieben(M, ab, n, wo === 'unten');
+    M.zeilen[ab] = zs;
+    if (n === 2 && !M.nurHinreihen) M.zeilen[ab + 1] = zs.slice();
+    ED.sel = { r: ab, c: null };
+  }) && edScrollZu(ab, null, true);
+}
+function edReiheWeg() {
+  const r = ED.sel.r, n = Math.min(edPaar(r) ? 2 : 1, ED.sch.m.reihen - r + 1), W = edWort();
+  if (Object.keys(ED.M.zeilen).filter(q => q < r || q >= r + n).length < 1) { melde(`Mindestens eine ${W} muss bleiben.`, 'err'); return; }
+  if (!confirm(`${edName(r)}${n === 2 ? ` und die ${edFlach() ? (r % 2 ? 'Rückreihe' : 'Hinreihe') : W} danach` : ''} löschen?`)) return;
+  edAendern(M => { edSchieben(M, r, -n); ED.sel = null; });
+}
+function edSpalte(wie) {
+  const { r: _, c } = ED.sel, neu = wie === 'rechts' ? c + 1 : c;
+  if (wie === 'weg' && ED.M.breite < 2) return;
+  edAendern(M => {
+    for (const r of Object.keys(M.zeilen)) {
+      const zs = [];
+      let s = 1;
+      for (const k of M.zeilen[r]) {
+        const b = zeichen(k).b;
+        if (b > 1 && (wie === 'weg' ? c >= s && c < s + b : neu > s && neu < s + b)) throw new Error(`${edWort()} ${nrIn(ED.sch.m, Number(r))} hat dort einen Zopf. Verschiebe oder löse ihn zuerst auf.`);
+        const kopie = ['re', 'li', 'rv', 'lv', 'x', 'ab', 'abl', '_re', '_li'].includes(k) ? k : 're';
+        if (wie === 'links' && s === c) zs.push(kopie);
+        if (!(wie === 'weg' && s === c)) zs.push(k);
+        if (wie === 'rechts' && s <= c && c < s + b) zs.push(kopie);
+        s += b;
+      }
+      M.zeilen[r] = zs;
+    }
+    M.breite += wie === 'weg' ? -1 : 1;
+    M.geprueft = new Set([...M.geprueft].map(p => {
+      const [r, q] = p.split('/').map(Number);
+      return q === 0 ? p : wie === 'weg' ? (q === c ? null : `${r}/${q > c ? q - 1 : q}`) : `${r}/${q >= neu ? q + 1 : q}`;
+    }).filter(Boolean));
+    ED.sel = { r: ED.sel.r, c: wie === 'weg' ? Math.min(c, M.breite) : neu };
+  });
+}
+function edNeueReihe(alt) { // wo eine Reihe der gespeicherten Fassung jetzt liegt; gelöscht = die nächste, die es noch gibt
+  for (let q = alt; q <= ED.altR; q++) { const i = ED.herk.indexOf(q, 1); if (i > 0) return { r: i, weg: q !== alt }; }
+  return { r: ED.sch.m.reihen + 1, weg: alt <= ED.altR };
+}
+function edSpeichern() {
+  const t = edTeil(), text = edText(ED.M), n = ED.pr.liste.length;
+  if (!t) { melde('Dieses Teil gibt es nicht mehr.', 'err'); return; }
+  if (ED.fehler) { melde('So kann die App das noch nicht ansagen: ' + ED.fehler, 'err'); return; }
+  if (text.length > SCHRIFT_MAX) { melde('Diese Strickschrift ist zu gross zum Speichern.', 'err'); return; }
+  if (t.schrift !== ED.basis && (t.schrift || ED.basis) && !confirm('Die gespeicherte Strickschrift wurde inzwischen geändert, zum Beispiel auf einem anderen Gerät. Mit deiner Fassung überschreiben?')) return;
+  if (n && !confirm(`Es gibt noch ${pruefText(ED.pr)}. Trotzdem speichern?`)) return;
+  const now = Date.now(), b = `${ED.pid}/teile/${ED.tid}`, u = { [`${b}/schrift`]: text, [`${b}/muster`]: null, [`${b}/reihenGesamt`]: ED.sch.m.reihen, [`${ED.pid}/geaendert`]: now };
+  let verschoben = '';
+  if (ED.herkGut) for (const s of ['s1', 's2']) {
+    if (!t.stand[s]) continue;
+    const st = normStand(t.stand[s]), neu = edNeueReihe(st.reihe);
+    if (st.status === 'offen' || (st.reihe === 1 && !st.masche) || (neu.r === st.reihe && !neu.weg)) continue;
+    u[`${b}/stand/${s}`] = { ...st, reihe: neu.r, masche: neu.weg ? 0 : st.masche, geaendert: now };
+    verschoben = ' Dein Stand ist mitgewandert.';
+  }
+  if (!aendern(u)) return;
+  LS.del(K_ENTWURF + ED.key);
+  Object.assign(ED, { basis: text, original: text, start: text, altR: ED.sch.m.reihen, herkGut: true, entwurf: null, undo: [], redo: [], herk: Array.from({ length: ED.sch.m.reihen + 1 }, (_, i) => i) });
+  edZeigen();
+  melde(`Strickschrift gespeichert.${verschoben}`);
+}
+function edVerwerfen() {
+  if (edGeaendert() && !confirm('Alle Änderungen seit dem letzten Speichern verwerfen?')) return;
+  LS.del(K_ENTWURF + ED.key);
+  const pid = ED.pid;
+  ED.key = null;
+  if (ED.original && $('#ed')) { $('#app').innerHTML = ''; render(); } else location.hash = '#/p/' + encodeURIComponent(pid);
+}
+
+// ---------- Raster-Editor: Anzeige ----------
+const edWort = () => (edFlach() ? 'Reihe' : 'Runde');
+const ED_KURZ = { re: 'rechts', li: 'links', rv: 'rechts verschränkt', lv: 'links verschränkt', RM: 'Randmasche', U: 'Umschlag', k2tog: '2 rechts zus.', ssk: '2 überz. zus.',
+  p2tog: '2 links zus.', ssp: '2 links verschr. zus.', C6R: 'Zopf 3 hinter, 3 re', C6L: 'Zopf 3 vor, 3 re', ab: 'rechts abketten', abl: 'links abketten', offen: 'nicht stricken',
+  _re: 'stillgelegt, rechts', _li: 'stillgelegt, links', _RM: 'stillgelegt, Rand', x: 'keine Masche' };
+function edKurz(z) {
+  const m = ZOPF.exec(z);
+  return ED_KURZ[z] || (m ? `${m[1]} ${m[2] === 'v' ? 'vor' : 'hinter'}, ${m[3]} ${m[4]}, ${m[1]} ${m[6]}${m[7] ? ' (−1)' : ''}` : z);
+}
+const edName = r => { const a = abschnittIn(ED.sch.m, r); return `${a ? a.name + ', ' : ''}${edWort()} ${nrIn(ED.sch.m, r)}`; };
+const edKnopf = (z, aktiv) => `<button class="pal${aktiv ? ' an' : ''}" data-act="ed-zeichen" data-z="${esc(z)}"${aktiv ? ' aria-pressed="true"' : ''}><span class="psy${ZEICHEN[z].leer ? ' leer' : ''}"${ZEICHEN[z].b > 1 ? ` style="width:${ZEICHEN[z].b * 13}px"` : ''}>${symHtml(z)}</span><span>${esc(edKurz(z))}</span></button>`;
+function edSichtbar() {
+  const alle = [];
+  for (let r = ED.sch.m.reihen; r >= 1; r--) if (ED.rueck || !ED.sch.zeilen[r].berechnet) alle.push(r);
+  if (alle.length <= ED_FENSTER) { ED.fen = null; return alle; }
+  const max = alle.length - ED_FENSTER;
+  ED.fen = Math.max(0, Math.min(ED.fen ?? max, max)); // Start unten, bei den ersten Reihen
+  ED.fenMax = max;
+  return alle.slice(ED.fen, ED.fen + ED_FENSTER);
+}
+function edZeileHtml(r) {
+  const z = ED.sch.zeilen[r], m = ED.sch.m, nr = nrIn(m, r), sel = ED.sel && ED.sel.r === r ? ED.sel : null, ganz = ED.flag.get(`${r}/0`);
+  const num = seite => `<button class="ern ${seite}${ganz ? ' auff' : ''}${z.berechnet ? ' ber' : ''}${sel && !sel.c ? ' sel' : ''}" tabindex="-1" aria-label="${edWort()} ${nr} auswählen">${nr}</button>`;
+  let h = `<div class="edz">${num('l')}`;
+  for (const f of z.felder) {
+    const Z = ZEICHEN[f.z], c = f.c + 1, an = sel && sel.c >= c && sel.c < c + f.b;
+    h += `<span class="ez${Z.leer ? ' leer' : ''}${Z.still ? ' still' : ''}${z.berechnet ? ' ber' : ''}${ED.flag.has(`${r}/${c}`) ? ' auff' : ''}${an ? ' sel' : ''}" data-c="${c}"${f.b > 1 ? ` data-b="${f.b}" style="--n:${f.b}"` : ''}>${symHtml(f.z)}</span>`;
+  }
+  h += num('r') + '</div>';
+  const a = (m.abschnitte || []).find(x => x.ab === r), hin = hinweisIn(m, r);
+  if (a || hin) h += `<div class="edabs"><span>${a ? `▲ ${esc(a.name)}${a.nadel ? ', Nadel ' + esc(a.nadel) : ''}` : ''}${hin ? `${a ? ' · ' : ''}Hinweis: ${esc(hin)}` : ''}</span></div>`;
+  return h;
+}
+function edZahlen() {
+  const B = ED.M.breite, alle = ED.k >= 26 ? 1 : 5;
+  let h = '<span class="ern l"></span>';
+  for (let c = B; c >= 1; c--) h += `<span class="ezn">${c === 1 || c % alle === 0 ? c : ''}</span>`; // 1 = rechts, wie Hinreihen gelesen werden
+  return `<div class="edz edkopf" aria-hidden="true">${h}<span class="ern r"></span></div>`;
+}
+function edPruefHtml() {
+  const pr = ED.pr, n = pr.liste.length;
+  let h = '<h2>Prüfung</h2>';
+  if (ED.entwurf) h += `<div class="notice">Das ist ein nicht gespeicherter Entwurf vom ${esc(new Date(ED.entwurf.zeit).toLocaleString('de-CH', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }))}.${ED.entwurf.passt ? '' : ' Die gespeicherte Strickschrift wurde seither geändert.'}</div>`;
+  if (!t0Schrift()) h += `<p class="hint">Beim Speichern entsteht in diesem Teil eine eigene Strickschrift.</p>`;
+  if (ED.fehler) h += `<div class="notice err">So kann die App das noch nicht ansagen: ${esc(ED.fehler)}</div>`;
+  h += n ? `<div class="notice"><b>${pruefText(pr)}</b><span>Gelb markiert. Auffällig heisst nicht falsch: Schau die Stelle in deiner Anleitung nach.</span><div class="actions"><button class="btn small primary" data-act="ed-naechste">Nächste Stelle</button></div></div>`
+    : `<div class="notice ok">Keine Auffälligkeiten.</div>`;
+  h += `<details data-auf="was"${ED.auf.was ? ' open' : ''}><summary class="hint">Was die App prüft und was nicht</summary><p class="hint">«${esc(ED.M.name)}»: ${ED.M.breite} Kästchen breit, ${pr.gezeichnet} gezeichnete ${edWort()}n, ${pr.min === pr.max ? pr.max : `${pr.min} bis ${pr.max}`} Maschen${pr.zoepfe ? `, ${pr.zoepfe} ${pr.zoepfe === 1 ? 'Zopf' : 'Zöpfe'}` : ''}.</p>
+    <p class="hint">Geprüft: die Maschenzahl von ${edWort()} zu ${edWort()}${pr.zoepfe ? ', ob jeder Zopf auf die richtigen Maschen trifft' : ''}${pr.wechselhaft ? '. Dieses Muster wechselt oft zwischen rechts und links, einzelne Kästchen prüft die App darum nicht.' : ' und ob rechte und linke Maschen zur ' + edWort() + ' davor passen.'}</p>
+    ${pr.zoepfe ? '<p class="hint">Nicht prüfbar: Bei Zöpfen aus lauter rechten Maschen merkt die App nicht, wenn «vor» und «hinter» vertauscht sind oder ein solcher Zopf fehlt. Vergleiche diese selbst mit der Anleitung.</p>' : ''}</details>`;
+  return h;
+}
+const t0Schrift = () => { const t = edTeil(); return t && t.schrift; };
+function edWerkzeugHtml() {
+  const i = ED_GROESSEN.indexOf(ED.k), R = edSichtbar();
+  return `<button class="btn small" data-act="ed-zoom" data-d="-1" aria-label="Kleiner"${i <= 0 ? ' disabled' : ''}>−</button>
+    <button class="btn small" data-act="ed-zoom" data-d="1" aria-label="Grösser"${i >= ED_GROESSEN.length - 1 ? ' disabled' : ''}>+</button>
+    <button class="btn small" data-act="ed-undo" aria-label="Rückgängig"${ED.undo.length ? '' : ' disabled'}>↶</button>
+    <button class="btn small" data-act="ed-redo" aria-label="Wiederholen"${ED.redo.length ? '' : ' disabled'}>↷</button>
+    <button class="btn small${ED.pinsel ? ' primary' : ''}" data-act="ed-pinsel" aria-pressed="${ED.pinsel}">Pinsel</button>
+    ${ED.M.nurHinreihen ? `<button class="btn small${ED.rueck ? ' primary' : ''}" data-act="ed-rueck" aria-pressed="${ED.rueck}">${edFlach() ? 'Rückreihen' : 'Alle Runden'}</button>` : ''}
+    ${ED.fen !== null ? `<button class="btn small" data-act="ed-fenster" data-d="-1"${ED.fen <= 0 ? ' disabled' : ''}>▲ höher</button><button class="btn small" data-act="ed-fenster" data-d="1"${ED.fen >= ED.fenMax ? ' disabled' : ''}>▼ tiefer</button><span class="hint">Gezeigt: ${esc(edName(R[R.length - 1]))} bis ${esc(edName(R[0]))}</span>` : ''}`;
+}
+function edFeldHtml() {
+  const s = ED.sel, m = ED.sch.m, W = edWort();
+  const benutzt = new Set(ED.extra);
+  for (const zs of Object.values(ED.M.zeilen)) for (const z of zs) benutzt.add(z);
+  const auswahl = r => {
+    const ohneZopf = r && edFlach() && r % 2 === 0, tok = r && s.c ? edToken(s.r, s.c) : null, an = z => (ED.pinsel ? ED.pinselZ === z : !!tok && tok.z === z);
+    const reihenfolge = z => { const i = ZEICHEN_BASIS.indexOf(z); return i < 0 ? 100 + ZEICHEN[z].b : i; };
+    const da = [...benutzt].filter(z => !(ohneZopf && edZopfZeichen(z))).sort((a, b) => reihenfolge(a) - reihenfolge(b) || (a < b ? -1 : 1));
+    const rest = ZEICHEN_BASIS.filter(z => !benutzt.has(z) && !edZopfZeichen(z));
+    return `<div class="palette">${da.map(z => edKnopf(z, an(z))).join('')}${ohneZopf ? '' : '<button class="pal" data-act="ed-zopfneu"><span class="psy">＋</span><span>Neuer Zopf …</span></button>'}</div>
+      ${rest.length ? `<details data-auf="rest"${ED.auf.rest ? ' open' : ''}><summary class="hint">Weitere Zeichen</summary><div class="palette">${rest.map(z => edKnopf(z, an(z))).join('')}</div></details>` : ''}`;
+  };
+  if (!s || ED.pinsel) return `<h2>${ED.pinsel ? 'Pinsel' : 'Kästchen'}</h2><p class="hint">${ED.pinsel ? 'Wähle ein Zeichen, danach setzt jeder Tipp ins Raster dieses Zeichen.' : 'Tippe im Raster auf ein Kästchen und wähle dann das richtige Zeichen. Ein Tipp auf eine Nummer am Rand wählt die ganze ' + W + '.'}</p>${ED.pinsel ? auswahl(null) : ''}`;
+  const z = ED.sch.zeilen[s.r];
+  const reihe = `${edName(s.r)}${edFlach() ? (s.r % 2 ? ', Hinreihe' : ', Rückreihe') : ''}`;
+  const offen = ED.pr.liste.length, weiter = offen ? `<div><button class="btn small" data-act="ed-naechste">Nächste auffällige Stelle (${offen})</button></div>` : '';
+  const flag = f => (f ? `<div class="notice"><span>${esc(f.text)}</span><div class="actions"><button class="btn small" data-act="ed-richtig" data-p="${f.r}/${f.c}">Ist richtig so</button><button class="btn small primary" data-act="ed-naechste">Nächste Stelle</button></div></div>` : weiter);
+  const selbst = z.berechnet ? `<p class="hint">Diese ${W} ist nicht gezeichnet, die App berechnet sie: Maschen stricken, wie sie erscheinen.</p><div><button class="btn small" data-act="ed-selbst">Selbst zeichnen</button></div>` : '';
+  let h;
+  if (s.c) {
+    const t = edToken(s.r, s.c), Z = ZEICHEN[t.z], B = ED.M.breite, re = B - t.s - t.b + 2, bis = t.b > 1 ? ` bis ${re + t.b - 1}` : '';
+    h = `<h2>${esc(reihe)}</h2><p class="edwas"><span class="psy${Z.leer ? ' leer' : ''}"${Z.b > 1 ? ` style="width:${Z.b * 13}px"` : ''}>${symHtml(t.z)}</span><span>Kästchen ${re}${bis} von rechts: ${esc(Z.erkl)}</span></p>${flag(ED.flag.get(`${s.r}/${t.s}`) || ED.flag.get(`${s.r}/0`))}${selbst}`;
+    if (!z.berechnet) {
+      if (t.b > 1) h += `<div class="edreihe"><button class="btn small" data-act="ed-zopf" data-wie="links">← Zopf</button><button class="btn small" data-act="ed-zopf" data-wie="rechts">Zopf →</button><button class="btn small" data-act="ed-zopf" data-wie="los">Zopf auflösen</button></div>`;
+      h += auswahl(s.r);
+    }
+    h += `<details data-auf="spalte"${ED.auf.spalte ? ' open' : ''}><summary class="hint">Ganze Spalte</summary><div class="edreihe"><button class="btn small" data-act="ed-spalte" data-wie="links">Links einfügen</button><button class="btn small" data-act="ed-spalte" data-wie="rechts">Rechts einfügen</button><button class="btn small danger" data-act="ed-spalte" data-wie="weg">Spalte löschen</button></div></details>`;
+  } else h = `<h2>${esc(reihe)}</h2>${flag(ED.flag.get(`${s.r}/0`))}${selbst}`;
+  const hin = !ED.M.nurHinreihen || s.r % 2 === 1;
+  h += `<details data-auf="reihe"${ED.auf.reihe || !s.c ? ' open' : ''}><summary class="hint">Ganze ${W}</summary><div class="edreihe">
+      ${hin ? `<button class="btn small" data-act="ed-reihe" data-wie="oben">Darüber einfügen</button><button class="btn small" data-act="ed-reihe" data-wie="unten">Darunter einfügen</button>` : ''}
+      <button class="btn small" data-act="ed-angaben">Abschnitt und Hinweis …</button>
+      ${ED.M.nurHinreihen && s.r % 2 === 0 && !z.berechnet ? '<button class="btn small" data-act="ed-berechnen">Wieder berechnen lassen</button>' : ''}
+      ${hin ? `<button class="btn small danger" data-act="ed-reihe" data-wie="weg">${W} löschen</button>` : ''}</div>
+      ${ED.M.nurHinreihen && hin ? `<p class="hint">Eingefügt und gelöscht wird immer mit der ${edFlach() ? 'Rückreihe' : 'Runde'} danach, damit die Zählung stimmt.</p>` : ''}</details>`;
+  if (ED.pl) {
+    const zeig = r => (ED.pl.reihen[r] ? `<ol class="edsag">${ED.pl.reihen[r].schritte.map(x => `<li>${esc(schrittStueck(ED.pl, x, true))}</li>`).join('')}</ol>` : '');
+    const auch = ED.M.nurHinreihen && s.r % 2 === 1 && ED.sch.zeilen[s.r + 1] && ED.sch.zeilen[s.r + 1].berechnet;
+    h += `<details data-auf="sag"${ED.auf.sag ? ' open' : ''}><summary class="hint">So sagt es die App an</summary>${ED.auf.sag ? zeig(s.r) + (auch ? zeig(s.r + 1) : '') : ''}</details>`;
+  }
+  return h;
+}
+function htmlEditor(t) {
+  return `<main id="ed">${kopf(`Raster: ${t.name}`, '#/p/' + encodeURIComponent(ED.pid))}
+    <section class="card" id="ed-pruef"></section>
+    <section class="card"><h2>Strickschrift</h2>
+      <div class="edwerk" id="ed-werk"></div>
+      <div class="edwrap" id="edwrap" tabindex="0" role="group" aria-label="Raster der Strickschrift, mit den Pfeiltasten bewegen"><div class="edg" id="edg"></div></div>
+      <p class="hint">Gezeigt wie in der Anleitung, von vorne gesehen: unten die erste ${edWort()}, ${edFlach() ? 'Hinreihen von rechts nach links' : 'jede Runde von rechts nach links'}. Leeres Kästchen = rechts, Punkt = links.</p></section>
+    <section class="card" id="ed-feld"></section>
+    <section class="card"><div class="actions"><span class="hint" id="ed-stand"></span><span class="spacer"></span><button class="btn small" data-act="ed-verwerfen">Verwerfen</button><button class="btn small primary" data-act="ed-speichern">Speichern</button></div>
+      <p class="hint">Bis zum Speichern bleiben Änderungen als Entwurf auf diesem Gerät. Nach dem Speichern braucht der Strick-Modus für geänderte ${edWort()}n neue Ansagen.</p></section></main>`;
+}
+function edZeigen(voll) {
+  const g = $('#edg');
+  if (!g) return;
+  const w = $('#edwrap'), R = edSichtbar(), key = [ED.M.breite, ED.k, ...R].join('|');
+  if (voll || ED.gezeigt !== key) {
+    const x = w.scrollLeft, y = w.scrollTop;
+    ED.html = new Map(R.map(r => [r, edZeileHtml(r)]));
+    g.style.setProperty('--k', ED.k + 'px');
+    g.innerHTML = edZahlen() + R.map(r => `<div class="edr" data-r="${r}">${ED.html.get(r)}</div>`).join('');
+    w.scrollLeft = x; w.scrollTop = y;
+    ED.gezeigt = key;
+  } else for (const r of R) {
+    const h = edZeileHtml(r);
+    if (h !== ED.html.get(r)) { g.querySelector(`.edr[data-r="${r}"]`).innerHTML = h; ED.html.set(r, h); }
+  }
+  $('#ed-pruef').innerHTML = edPruefHtml();
+  $('#ed-werk').innerHTML = edWerkzeugHtml();
+  $('#ed-feld').innerHTML = edFeldHtml();
+  const neu = edGeaendert();
+  $('#ed-stand').textContent = neu ? 'Nicht gespeichert' : 'Gespeichert';
+  document.querySelectorAll('#ed [data-act="ed-speichern"], #ed [data-act="ed-verwerfen"]').forEach(b => { b.disabled = !neu; });
+}
+function edScrollZu(r, c, sanft) {
+  if (!ED.rueck && ED.sch.zeilen[r] && ED.sch.zeilen[r].berechnet) { ED.rueck = true; edZeigen(); }
+  if (ED.fen !== null && !edSichtbar().includes(r)) { // lange Strickschrift: das Fenster zur Reihe schieben
+    const alle = [];
+    for (let q = ED.sch.m.reihen; q >= 1; q--) if (ED.rueck || !ED.sch.zeilen[q].berechnet) alle.push(q);
+    ED.fen = alle.indexOf(r) - Math.floor(ED_FENSTER / 2);
+    edZeigen();
+  }
+  const w = $('#edwrap'), z = w && w.querySelector(`.edr[data-r="${r}"]`);
+  if (!z) return;
+  const y = z.offsetTop + ED.k / 2 - w.clientHeight / 2;
+  const x = c ? 34 + (c - 0.5) * (ED.k + 1) - w.clientWidth / 2 : w.scrollLeft;
+  w.scrollTo({ top: y, left: x, behavior: sanft ? 'smooth' : 'auto' });
+}
+function edWaehle(r, c, scroll) {
+  ED.sel = { r, c };
+  edZeigen();
+  if (scroll) edScrollZu(r, c, true);
+}
+function edNaechste() {
+  const l = ED.pr.liste;
+  if (!l.length) return;
+  const s = ED.sel, start = s && s.c ? edToken(s.r, s.c).s : 0;
+  const i = s ? l.findIndex(x => x.r > s.r || (x.r === s.r && (x.c && start ? x.c < start : x.c > start && !start))) : 0;
+  const x = l[i < 0 ? 0 : i], b = $('#edwrap').getBoundingClientRect();
+  if (b.top < 0 || b.bottom > innerHeight) $('#edwrap').scrollIntoView({ block: 'start' });
+  edWaehle(x.r, x.c || null, true);
+}
+function bindEditor() {
+  const w = $('#edwrap'), g = $('#edg');
+  if (!ED.k) ED.k = ED.M.breite * 27 + 70 < w.clientWidth ? 34 : 26;
+  ED.gezeigt = null;
+  edZeigen(true);
+  const t = edTeil(), st = t.stand.s1 ? normStand(t.stand.s1) : null;
+  w.scrollLeft = w.scrollWidth;
+  if (st && st.reihe > 1 && st.reihe <= ED.sch.m.reihen && t.schrift) edScrollZu(st.reihe % 2 || ED.rueck || !ED.sch.zeilen[st.reihe].berechnet ? st.reihe : st.reihe - 1, null);
+  else w.scrollTop = w.scrollHeight;
+  g.addEventListener('click', e => {
+    const zeile = e.target.closest('.edr'), kaestchen = e.target.closest('.ez');
+    if (!zeile) return;
+    const r = Number(zeile.dataset.r);
+    if (!kaestchen) { if (e.target.closest('.ern')) edWaehle(r, null); return; }
+    let c = Number(kaestchen.dataset.c);
+    const b = Number(kaestchen.dataset.b || 1);
+    if (b > 1) { const k = kaestchen.getBoundingClientRect(); c += Math.max(0, Math.min(b - 1, Math.floor(((e.clientX - k.left) / k.width) * b))); }
+    if (ED.pinsel && ED.pinselZ) { ED.sel = { r, c }; edSetze(r, c, ED.pinselZ); edZeigen(); }
+    else edWaehle(r, c);
+  });
+  w.addEventListener('keydown', e => {
+    const d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
+    if (!d || !ED.sel || e.metaKey || e.ctrlKey || e.altKey) return;
+    e.preventDefault();
+    const R = edSichtbar(), i = R.indexOf(ED.sel.r) + d[0], r = R[Math.max(0, Math.min(R.length - 1, i))], tok = ED.sel.c && edToken(ED.sel.r, ED.sel.c);
+    const c = !tok ? ED.M.breite : d[1] > 0 ? Math.min(ED.M.breite, tok.s + tok.b) : d[1] < 0 ? Math.max(1, tok.s - 1) : ED.sel.c;
+    edWaehle(r, c, true);
+  });
+  // "toggle" steigt nicht auf, darum in der Fangphase: gemerkt wird, welche Bereiche offen sind
+  $('#ed').addEventListener('toggle', e => {
+    const n = e.target.dataset && e.target.dataset.auf;
+    if (!n || !!ED.auf[n] === e.target.open || (n === 'reihe' && !(ED.sel && ED.sel.c))) return; // ohne Kästchen ist «Ganze Reihe» immer offen
+    ED.auf[n] = e.target.open;
+    if (n === 'sag' && e.target.open) edZeigen();
+  }, true);
+}
+function edKlick(act, d) {
+  if (act === 'ed-speichern') edSpeichern();
+  else if (act === 'ed-verwerfen') edVerwerfen();
+  else if (act === 'ed-naechste') edNaechste();
+  else if (act === 'ed-undo') edZurueck(ED.undo, ED.redo);
+  else if (act === 'ed-redo') edZurueck(ED.redo, ED.undo);
+  else if (act === 'ed-pinsel') { ED.pinsel = !ED.pinsel; if (ED.pinsel && ED.sel && ED.sel.c) ED.pinselZ = edToken(ED.sel.r, ED.sel.c).z; edZeigen(); }
+  else if (act === 'ed-rueck') { ED.rueck = !ED.rueck; if (!ED.rueck && ED.sel && ED.sch.zeilen[ED.sel.r].berechnet) ED.sel = null; edZeigen(); if (ED.sel) edScrollZu(ED.sel.r, ED.sel.c); }
+  else if (act === 'ed-fenster') { ED.fen += Number(d.d) * Math.floor(ED_FENSTER / 2); edZeigen(true); $('#edwrap').scrollTop = Number(d.d) < 0 ? $('#edwrap').scrollHeight : 0; }
+  else if (act === 'ed-zoom') {
+    const w = $('#edwrap'), alt = ED.k, x = (w.scrollLeft + w.clientWidth / 2) / alt, y = (w.scrollTop + w.clientHeight / 2) / alt;
+    ED.k = ED_GROESSEN[Math.max(0, Math.min(ED_GROESSEN.length - 1, ED_GROESSEN.indexOf(alt) + Number(d.d)))];
+    edZeigen();
+    w.scrollLeft = x * ED.k - w.clientWidth / 2; w.scrollTop = y * ED.k - w.clientHeight / 2;
+  }
+  else if (act === 'ed-zeichen') {
+    if (ED.pinsel) { ED.pinselZ = d.z; edZeigen(); }
+    else if (ED.sel && ED.sel.c) edSetze(ED.sel.r, ED.sel.c, d.z);
+  }
+  else if (act === 'ed-zopfneu') dlgZopf();
+  else if (!ED.sel) return;
+  else if (act === 'ed-richtig') { if (edAendern(M => { M.geprueft.add(d.p); }) && ED.pr.liste.length) edNaechste(); }
+  else if (act === 'ed-zopf') edZopf(d.wie);
+  else if (act === 'ed-spalte') edSpalte(d.wie);
+  else if (act === 'ed-reihe') { if (d.wie === 'weg') edReiheWeg(); else edReiheNeu(d.wie); }
+  else if (act === 'ed-angaben') dlgEdReihe(ED.sel.r);
+  else if (act === 'ed-selbst') edAendern(M => { M.zeilen[ED.sel.r] = ED.sch.zeilen[ED.sel.r].felder.map(f => f.z); });
+  else if (act === 'ed-berechnen') edAendern(M => { delete M.zeilen[ED.sel.r]; delete M.komm[ED.sel.r]; ED.rueck = true; });
+}
+function dlgZopf() {
+  const alt = ED.sel && ED.sel.c ? ZOPF.exec(edToken(ED.sel.r, ED.sel.c).z) : null;
+  const inhalt = `<h2>Neuer Zopf</h2><p class="hint">So wie in der Legende der Anleitung: zuerst die Maschen auf die Hilfsnadel, dann die nächsten stricken, dann die von der Hilfsnadel.</p>
+    <label class="f">Maschen auf die Hilfsnadel<input type="number" name="n" inputmode="numeric" min="1" max="6" value="${alt ? alt[1] : 3}" required></label>
+    <div class="f">Hilfsnadel${seg('lage', [['h', 'hinter die Arbeit'], ['v', 'vor die Arbeit']], alt ? alt[2] : 'h')}</div>
+    <label class="f">Dann so viele Maschen stricken<input type="number" name="m" inputmode="numeric" min="1" max="6" value="${alt ? alt[3] : 3}" required></label>
+    <div class="f">Diese Maschen${seg('a', [['re', 'rechts'], ['li', 'links']], alt ? alt[4] : 're')}</div>
+    <div class="f">Maschen der Hilfsnadel${seg('h', [['re', 'rechts'], ['li', 'links']], alt ? alt[6] : 're')}</div>
+    <p class="edwas" id="zopfbild"></p>${knoepfe(false).replace('Speichern', 'Übernehmen')}`;
+  const lies = f => `Z:${zahl(f.n.value, 1, 6, 3)}${f.lage.value}:${zahl(f.m.value, 1, 6, 3)}${f.a.value}:${zahl(f.n.value, 1, 6, 3)}${f.h.value}`;
+  oeffneDialog(inhalt, f => {
+    const z = lies(f);
+    zeichen(z);
+    ED.extra.add(z);
+    if (ED.pinsel) { ED.pinselZ = z; edZeigen(); }
+    else if (ED.sel && ED.sel.c) edSetze(ED.sel.r, ED.sel.c, z);
+    else edZeigen();
+  }, f => {
+    const zeig = () => { const z = lies(f), Z = zeichen(z); $('#zopfbild', f).innerHTML = `<span class="psy" style="width:${Z.b * 13}px">${symHtml(z)}</span><span>${esc(Z.erkl)}</span>`; };
+    f.addEventListener('input', zeig);
+    zeig();
+  });
+}
+function dlgEdReihe(r) {
+  const M = ED.M, a = M.abschnitte.find(x => x.ab === r) || null, W = edWort(), sauber = s => s.replace(/[|\s]+/g, ' ').trim();
+  const inhalt = `<h2>${esc(edName(r))}</h2>
+    <label class="f">Hier beginnt der Abschnitt<input type="text" name="name" maxlength="60" value="${esc(a ? a.name : '')}" placeholder="z. B. Zopfmuster, leer = keiner">
+      <span class="hint">Wird beim Wechsel angesagt.</span></label>
+    <div class="two"><label class="f">Heisst in der Anleitung ${W}<input type="number" name="nr" inputmode="numeric" min="1" max="9999" value="${a && a.nr ? a.nr : ''}" placeholder="optional"></label>
+      <label class="f">Nadel<input type="text" name="nadel" maxlength="40" value="${esc(a && a.nadel ? a.nadel : '')}" placeholder="z. B. 4 mm"></label></div>
+    <label class="f">Hinweis vor dieser ${W}<textarea name="hinweis" maxlength="300" rows="3" placeholder="z. B. Faden wechseln">${esc(M.hinweise[r] || '')}</textarea></label>
+    ${knoepfe(false).replace('Speichern', 'Übernehmen')}`;
+  oeffneDialog(inhalt, f => {
+    const name = sauber(f.name.value), nadel = sauber(f.nadel.value), nr = zahl(f.nr.value, 1, 9999, null), hin = sauber(f.hinweis.value);
+    if (!name && (nadel || nr)) { melde('Der Abschnitt braucht einen Namen.', 'err'); return false; }
+    return edAendern(m => {
+      m.abschnitte = m.abschnitte.filter(x => x.ab !== r);
+      if (name) m.abschnitte.push({ ab: r, name, ...(nr ? { nr } : {}), ...(nadel ? { nadel } : {}) });
+      m.abschnitte.sort((x, y) => x.ab - y.ab);
+      if (hin) m.hinweise[r] = hin; else delete m.hinweise[r];
+    });
+  });
+}
+// Leere Strickschrift anlegen: Der Entwurf öffnet sich gleich im Raster-Editor, gespeichert wird erst dort
+function dlgSchriftNeu(pid, tid) {
+  const t = S.projekte[pid].teile[tid], key = K_ENTWURF + `${pid}/${tid}`, W = t.art === 'rund' ? 'Runden' : 'Reihen';
+  if (LS.get(key)) { location.hash = `#/e/${encodeURIComponent(pid)}/${encodeURIComponent(tid)}`; return; }
+  const inhalt = `<h2>Strickschrift zeichnen</h2><p class="hint">Für «${esc(t.name)}». Du bekommst ein leeres Raster mit lauter rechten Maschen und setzt danach die Zeichen aus deiner Anleitung.</p>
+    <label class="f">Name<input type="text" name="name" maxlength="80" value="${esc(t.name)}" required></label>
+    <div class="two"><label class="f">Kästchen breit<input type="number" name="breite" inputmode="numeric" min="1" max="500" required placeholder="z. B. 36"></label>
+      <label class="f">Gezeichnete ${W}<input type="number" name="reihen" inputmode="numeric" min="1" max="500" required placeholder="z. B. 19"></label></div>
+    <div class="f">In der Anleitung gezeichnet${seg('nur', t.art === 'rund' ? [['nein', 'Jede Runde'], ['ja', 'Nur jede zweite']] : [['ja', 'Nur Hinreihen'], ['nein', 'Jede Reihe']], t.art === 'rund' ? 'nein' : 'ja')}</div>
+    <div class="f">Erstes und letztes Kästchen${seg('rand', [['nein', 'Normale Masche'], ['ja', 'Randmasche']], 'nein')}</div>
+    ${knoepfe(false).replace('Speichern', 'Raster öffnen')}`;
+  oeffneDialog(inhalt, f => {
+    const B = zahl(f.breite.value, 1, 500, 1), n = zahl(f.reihen.value, 1, 500, 1), nur = f.nur.value === 'ja', rand = f.rand.value === 'ja' && B > 2;
+    const zeile = rand ? `RM ${edPacken(Array(B - 2).fill('re'))} RM` : edPacken(Array(B).fill('re'));
+    const text = [`Name: ${f.name.value.replace(/[\r\n]+/g, ' ').trim() || t.name}`, `Breite: ${B}`, ...(nur ? ['Nur Hinreihen'] : []), ...Array.from({ length: n }, (_, i) => `${nur ? 2 * i + 1 : i + 1}: ${zeile}`)].join('\n');
+    LS.set(key, { text, herk: [], basis: textId(''), zeit: Date.now() });
+    location.hash = `#/e/${encodeURIComponent(pid)}/${encodeURIComponent(tid)}`;
+  });
+}
+document.addEventListener('keydown', e => {
+  if (route().seite !== 'editor' || !ED.key || $('#dlg').open || !(e.ctrlKey || e.metaKey) || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k !== 'z' && k !== 'y') return;
+  e.preventDefault();
+  if (k === 'y' || e.shiftKey) edZurueck(ED.redo, ED.undo); else edZurueck(ED.undo, ED.redo);
+});
+
 // ---------- Ereignisse ----------
 document.addEventListener('change', e => {
   if (e.target.name === 'rrAnsicht' && e.target.closest('#app')) nutzerAendern({ 'einstellungen/rueckreihen': e.target.value === 'vorne' ? 'vorne' : 'gestrickt' });
@@ -2705,6 +3369,8 @@ document.addEventListener('click', e => {
   else if (act === 'teil-neu' && S.projekte[pid]) dlgTeil(pid, null);
   else if (act === 'teil-bearbeiten' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgTeil(pid, tid);
   else if (act === 'schrift-einfuegen' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgSchrift(pid, tid);
+  else if (act === 'schrift-neu' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgSchriftNeu(pid, tid);
+  else if (act.startsWith('ed-')) { if (ED.key) edKlick(act, el.dataset); }
   else if (act === 'position' && S.projekte[pid] && S.projekte[pid].teile[tid]) dlgPosition(pid, tid, s);
   else if (act === 'abmelden') abmelden();
   else if (act === 'lokal-uebernehmen') lokalUebernehmen();
@@ -2753,7 +3419,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 // Nur für lokale Tests mit nachgebautem Abgleich: Innereien zum Prüfen freigeben.
-if (window.__strickSyncMock) window.__strickTest = { ANSAGE, strickPlan, alleSaetze, schrittSaetze, kopfSatz, rumpfSatz, nrVon, reiheMitNr, leseSchrift, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, maschenAuf, maschenSaetze, nochSaetze, vorschauSaetze, erklaerSaetze, SM, PREP, S };
+if (window.__strickSyncMock) window.__strickTest = { ANSAGE, strickPlan, alleSaetze, schrittSaetze, kopfSatz, rumpfSatz, nrVon, reiheMitNr, leseSchrift, posAusStand, befehlErkennen, sprechText, teilNamen, maschenBis, maschenAuf, maschenSaetze, nochSaetze, vorschauSaetze, erklaerSaetze, SM, PREP, S, ED, edModell, edText, pruefeSchrift, schriftRechnen, musterText, MUSTER, ZEICHEN, edWaehle };
 
 checkUpdate();
 start();
