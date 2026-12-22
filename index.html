@@ -246,7 +246,7 @@
 <button id="ideebtn" class="fab" data-act="idee" aria-label="Idee notieren" title="Idee notieren" hidden>💬<span id="ideezahl" class="fab-zahl" hidden></span></button>
 
 <script type="module">
-const VERSION = 's11';
+const VERSION = 's12';
 
 // Firebase-Projekt für den Abgleich zwischen den Geräten. Diese Werte sind nicht geheim:
 // Geschützt wird über die Datenbank-Regeln (nur das eigene Konto liest und schreibt) und
@@ -668,11 +668,16 @@ function strickPlan(t) {
   for (let r = 1; r <= pl.R; r++) {
     const rueck = t.art !== 'rund' && r % 2 === 0;
     const felder = sch.zeilen[r].felder.filter(f => !ZEICHEN[f.z].leer);
+    // Wie die Maschen vor dieser Reihe erscheinen, je Kästchen: Beim Abketten verrät das, ob es die Randmasche ist
+    // und wie die Masche danach (die neue Randmasche) gestrickt wird
+    const vorher = new Map();
+    if (r > 1) for (const f of sch.zeilen[r - 1].felder) ZEICHEN[f.z].bild.forEach((z, j) => vorher.set(f.c + j, z));
     // Hinreihen und Runden von rechts nach links, Rückreihen von links nach rechts
     const e = (rueck ? felder : felder.slice().reverse()).map(f => {
       if (rueck && ZEICHEN[f.z].satz) throw new Error(`Reihe ${nrIn(sch.m, r)}: Zöpfe in Rückreihen kann die App noch nicht ansagen`);
       const a = rueck ? ZEICHEN[f.z].rr : f.z;
-      return { a, w: ZEICHEN[a].w, out: ZEICHEN[f.z].aus ?? f.b, c: f.c };
+      const alt = vorher.get(f.c);
+      return { a, w: ZEICHEN[a].w, out: ZEICHEN[f.z].aus ?? f.b, c: f.c, alt: rueck && ZEICHEN[alt] ? ZEICHEN[alt].rr : alt };
     });
     const vor = [0]; // vor[i] = Maschen auf der rechten Nadel vor Einheit i
     for (const u of e) vor.push(vor[vor.length - 1] + u.out);
@@ -743,19 +748,22 @@ function rumpfSatz(pl, s) {
   for (let i = s.a; i < s.e;) {
     const a = rm.e[i].a;
     if (ZEICHEN[a].abk) {
-      // "3 abketten: 1 rechts und 2 links." und danach, was die Masche auf der rechten Nadel ist
+      // "3 abketten: Randmasche und 2 links." Danach die Masche, über die die letzte gezogen wird: am Rand ist sie
+      // die neue Randmasche, "Die nächste Masche, 1 rechts, ist die neue Randmasche." (seit s12, Frage vom 22.12.2026)
       let k = i;
       const arten = [];
       while (k < s.e && ZEICHEN[rm.e[k].a].abk) {
-        const art = ZEICHEN[rm.e[k].a].abk, l = arten[arten.length - 1];
+        const art = rm.e[k].alt === 'RM' ? 'RM' : ZEICHEN[rm.e[k].a].abk, l = arten[arten.length - 1];
         if (l && l.art === art) l.n++; else arten.push({ art, n: 1 });
         k++;
       }
-      gruppen.push([arten.length === 1 ? `${k - i} ${artWort(arten[0].art)} abketten`
-        : `${k - i} abketten: ` + aufzaehlung(arten.map(x => `${x.n} ${artWort(x.art)}`))], []);
+      const wie = x => (x.art === 'RM' ? 'Randmasche' : `${x.n} ${artWort(x.art)}`);
+      gruppen.push([arten.length === 1 ? `${wie(arten[0])} abketten` : `${k - i} abketten: ` + aufzaehlung(arten.map(wie))], []);
       if (k < s.e) {
-        const b = rm.e[k].a;
-        gruppen.push([b === 'RM' ? 'Die Masche auf der rechten Nadel ist die Randmasche' : `Die Masche auf der rechten Nadel ist schon die nächste: ${ZEICHEN[b].sag(1)}`], []);
+        const b = rm.e[k].a, alt = rm.e[k].alt;
+        gruppen.push([b !== 'RM' ? `Die Masche auf der rechten Nadel ist schon die nächste: ${ZEICHEN[b].sag(1)}`
+          : alt === 're' || alt === 'li' ? `Die nächste Masche, 1 ${artWort(alt)}, ist die neue Randmasche`
+            : 'Die Masche auf der rechten Nadel ist die Randmasche'], []);
         k++;
       } else if (k === rm.e.length) gruppen.push(['Faden durch die letzte Masche ziehen'], []);
       i = k;
